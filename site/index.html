@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:">
+<title>Quake supplier exposure</title>
+<meta name="description" content="Which plants and suppliers were close to an M4.5+ earthquake in the past 7 days? Rebuilt every day from live USGS data.">
+<meta property="og:title" content="Quake supplier exposure">
+<meta property="og:description" content="Which plants and suppliers were close to an M4.5+ earthquake in the past 7 days? Rebuilt every day from live USGS data.">
+<meta property="og:image" content="https://siddbhamare.github.io/quake-supplier-exposure/preview.png">
+<meta property="og:url" content="https://siddbhamare.github.io/quake-supplier-exposure/">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='15' fill='%23f47230' opacity='.25'/%3E%3Ccircle cx='16' cy='16' r='9' fill='%23f47230' opacity='.45'/%3E%3Ccircle cx='16' cy='16' r='4' fill='%23f47230'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="style.css">
+<script src="app.js" defer></script>
+</head>
+<body>
+<header>
+  <h1>Quake supplier exposure</h1>
+  <p>Which plants and tier-1 suppliers were close to an M4.5+ earthquake in the past 7 days, and how much annual spend sits with them?</p>
+  <nav>
+    <a href="https://github.com/Siddbhamare/quake-supplier-exposure">Code on GitHub</a>
+    <a href="dbt/index.html">dbt docs and lineage</a>
+  </nav>
+</header>
+
+<main>
+  <p class="notice"><strong>The company is invented.</strong> Its plants, suppliers and spend are synthetic. The earthquakes are real and come from the USGS feed.</p>
+  <p class="notice" id="problem" role="alert" hidden></p>
+  <noscript><p class="notice">This page needs JavaScript to draw the data in <a href="data/dashboard.json">dashboard.json</a>.</p></noscript>
+
+  <div id="report" hidden>
+    <section aria-labelledby="answer">
+      <h2 id="answer"></h2>
+      <div class="tiles">
+        <div class="hero"><span>Annual spend exposed (synthetic)</span><strong id="spend"></strong><small id="spend-share"></small></div>
+        <div><span>Suppliers exposed</span><strong id="suppliers"></strong><small id="suppliers-total"></small></div>
+        <div><span>Plants exposed</span><strong id="plants"></strong><small id="plants-total"></small></div>
+        <div><span>Quakes, M4.5 and above</span><strong id="quakes"></strong><small>worldwide, past 7 days</small></div>
+      </div>
+      <p class="quiet" id="as-of"></p>
+    </section>
+
+    <figure aria-labelledby="map-title">
+      <div class="row">
+        <h2 id="map-title">Where the quakes were</h2>
+        <div class="buttons">
+          <button type="button" id="zoom-in" aria-label="Zoom in">+</button>
+          <button type="button" id="zoom-out" aria-label="Zoom out">&minus;</button>
+          <button type="button" id="zoom-world">Whole world</button>
+        </div>
+      </div>
+      <ul class="legend">
+        <li><i class="key quake"></i>Quake, with its exposure radius to scale</li>
+        <li><i class="key supplier"></i>Supplier</li>
+        <li><i class="key plant"></i>Plant</li>
+        <li><i class="key exposed"></i>Outer ring: exposed</li>
+      </ul>
+      <div class="plot" id="map-plot">
+        <svg id="map" role="group" tabindex="0" aria-label="World map of quakes, plants and suppliers. Arrow keys step through the points. The tables below hold the same data."></svg>
+        <div class="tooltip" id="map-tooltip" role="status" hidden></div>
+      </div>
+      <p class="quiet" id="map-note"></p>
+      <details><summary>All quakes as a table</summary><div class="scroll" id="quake-table"></div></details>
+    </figure>
+
+    <section aria-labelledby="exposed-title">
+      <h2 id="exposed-title">Exposed sites</h2>
+      <p class="quiet" id="exposed-hint" hidden>Select a site to see it on the map with its nearest quake.</p>
+      <div class="scroll" id="exposed-table"></div>
+      <details><summary>All sites as a table</summary><div class="scroll" id="site-table"></div></details>
+    </section>
+
+    <figure aria-labelledby="weekly-title">
+      <h2 id="weekly-title">Annual spend with exposed suppliers, by week (synthetic)</h2>
+      <p class="quiet">Weeks start on Monday, UTC. A supplier counts once a week, however many quakes were near it.</p>
+      <div class="plot" id="weekly-plot">
+        <svg id="weekly" role="group" aria-label="Bar chart of exposed synthetic spend per week. The table below holds the same data."></svg>
+        <div class="tooltip" id="weekly-tooltip" role="status" hidden></div>
+      </div>
+      <details><summary>Weekly numbers as a table</summary><div class="scroll" id="weekly-table"></div></details>
+    </figure>
+
+    <section aria-labelledby="run-title">
+      <h2 id="run-title">The run behind this page</h2>
+      <ol class="steps" id="steps"></ol>
+    </section>
+
+    <section aria-labelledby="rule-title">
+      <h2 id="rule-title">What &ldquo;exposed&rdquo; means here</h2>
+      <p>A site is exposed when the straight-line distance to the epicentre is inside a radius set by magnitude: 100 km from M4.5, 300 km from M5.5 and 600 km from M6.5. These radii are an assumption made for this project.</p>
+      <p>Exposed does not mean damaged. The rule ignores depth, soil and building strength. For a real decision, read the USGS event page.</p>
+    </section>
+  </div>
+</main>
+
+<footer>
+  <p>Earthquake data courtesy of the U.S. Geological Survey. This project is not affiliated with USGS. Land outline from Natural Earth.</p>
+</footer>
+</body>
+</html>
