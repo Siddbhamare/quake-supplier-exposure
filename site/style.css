@@ -1,0 +1,134 @@
+:root {
+  color-scheme: light dark;
+  --page: #f9f9f9;
+  --surface: #ffffff;
+  --ink: #191919;
+  --ink-2: #666666;
+  --grid: #e7e7e7;
+  --axis: #c2c2c2;
+  --edge: rgba(11, 11, 11, 0.1);
+  --land: #ececec;
+  --plant: #257de0;
+  --quake: #f47230;
+  --supplier: #00b894;
+  --bar: #257de0;
+  --bar-open: #84b9f3;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --page: #0b0b0b;
+    --surface: #191919;
+    --ink: #efefef;
+    --ink-2: #9c9c9c;
+    --grid: #303030;
+    --axis: #474747;
+    --edge: rgba(255, 255, 255, 0.1);
+    --land: #2b2b2b;
+    --plant: #338ced;
+    --quake: #e76624;
+    --supplier: #00a888;
+    --bar: #338ced;
+    --bar-open: #1757ac;
+  }
+}
+
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  background: var(--page);
+  color: var(--ink);
+  font: 16px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+header, main, footer { max-width: 1120px; margin: 0 auto; padding: 0 20px; }
+header { padding-top: 40px; }
+footer { padding-bottom: 40px; color: var(--ink-2); font-size: 14px; }
+h1 { margin: 0; font-size: 32px; line-height: 1.2; letter-spacing: -0.01em; }
+h2 { margin: 0; font-size: 20px; line-height: 1.3; }
+header p { max-width: 60ch; margin: 8px 0 12px; color: var(--ink-2); font-size: 18px; }
+a { color: inherit; text-underline-offset: 3px; }
+nav { display: flex; flex-wrap: wrap; gap: 4px 20px; }
+section p { max-width: 70ch; }
+.quiet { margin: 8px 0; color: var(--ink-2); font-size: 14px; }
+.notice { margin: 20px 0; padding: 12px 16px; background: var(--surface); border: 1px solid var(--edge); border-radius: 8px; font-size: 14px; }
+
+section, figure { margin: 0 0 20px; padding: 20px; background: var(--surface); border: 1px solid var(--edge); border-radius: 12px; }
+.row { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; }
+
+.tiles { display: grid; grid-template-columns: 2fr 1fr 1fr 1fr; gap: 20px; margin-top: 20px; }
+.tiles div { display: flex; flex-direction: column; justify-content: flex-end; }
+.tiles span, .tiles small { color: var(--ink-2); font-size: 14px; }
+.tiles strong { font-size: 32px; font-weight: 600; line-height: 1.2; }
+.tiles .hero strong { font-size: 60px; line-height: 1.1; letter-spacing: -0.02em; }
+
+button { min-width: 32px; height: 32px; padding: 0 10px; background: var(--surface); color: var(--ink); border: 1px solid var(--axis); border-radius: 6px; font: inherit; font-size: 14px; cursor: pointer; }
+button:hover { background: var(--page); }
+.buttons { display: flex; gap: 6px; }
+button.text { height: auto; padding: 0; background: none; border: 0; text-align: left; text-decoration: underline; text-underline-offset: 3px; }
+:focus-visible { outline: 2px solid var(--plant); outline-offset: 2px; }
+
+.legend { display: flex; flex-wrap: wrap; gap: 4px 20px; margin: 12px 0; padding: 0; list-style: none; color: var(--ink-2); font-size: 14px; }
+.legend li { display: flex; align-items: center; gap: 8px; }
+.key { width: 10px; height: 10px; border-radius: 50%; }
+.key.quake { background: var(--quake); box-shadow: 0 0 0 4px color-mix(in srgb, var(--quake) 20%, transparent); }
+.key.supplier { background: var(--supplier); }
+.key.plant { background: var(--plant); border-radius: 0; }
+.key.exposed { box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--ink); background: var(--supplier); }
+
+.plot { position: relative; }
+.plot svg { display: block; width: 100%; }
+#map { border-radius: 8px; background: var(--page); cursor: grab; touch-action: pan-y; user-select: none; }
+#map:active { cursor: grabbing; }
+#weekly { height: 260px; }
+.land { fill: var(--land); }
+.radius { fill: var(--quake); fill-opacity: 0.15; stroke: var(--quake); stroke-opacity: 0.6; stroke-width: 1; vector-effect: non-scaling-stroke; }
+/* A dot is a near-zero-length line with a thick cap, so it keeps its size on screen at every zoom. */
+.dot path { fill: none; stroke-linecap: round; vector-effect: non-scaling-stroke; stroke-width: 8px; }
+.dot .ring { stroke: var(--surface); stroke-width: 12px; }
+.dot .halo { stroke: var(--ink); stroke-width: 20px; }
+.dot.plant path { stroke-linecap: square; }
+.dot.exposed .ring { stroke-width: 16px; }
+.dot.exposed .mark { stroke-width: 12px; }
+.dot.on .mark { stroke-width: 14px; }
+.quake .mark { stroke: var(--quake); }
+.supplier .mark { stroke: var(--supplier); }
+.plant .mark { stroke: var(--plant); }
+.link { stroke: var(--ink); stroke-width: 1.5px; vector-effect: non-scaling-stroke; }
+/* --px is the size of one screen pixel in map units. */
+.label { fill: var(--ink); font-size: calc(13px * var(--px)); font-weight: 600; paint-order: stroke; stroke: var(--surface); stroke-width: calc(4px * var(--px)); stroke-linejoin: round; }
+
+.tooltip { position: absolute; top: 0; left: 0; z-index: 1; max-width: 260px; padding: 8px 12px; background: var(--surface); border: 1px solid var(--axis); border-radius: 8px; box-shadow: 0 4px 16px rgba(0, 0, 0, 0.15); font-size: 13px; line-height: 1.4; pointer-events: none; }
+.tooltip strong { display: block; font-size: 15px; }
+.tooltip span { display: block; color: var(--ink-2); }
+
+.bar { fill: var(--bar); }
+.bar.open { fill: var(--bar-open); }
+.hit { fill: transparent; outline-offset: -2px; }
+.hit:hover + .bar, .hit:focus + .bar { filter: brightness(1.12); }
+.gridline { stroke: var(--grid); }
+.baseline { stroke: var(--axis); }
+#weekly text { fill: var(--ink-2); font-size: 12px; font-variant-numeric: tabular-nums; }
+#weekly .value { fill: var(--ink); font-weight: 600; }
+
+.scroll { max-height: 420px; overflow: auto; }
+#exposed-table { max-height: none; margin-top: 12px; }
+details { margin-top: 12px; }
+summary { color: var(--ink-2); font-size: 14px; cursor: pointer; }
+table { width: 100%; border-collapse: collapse; font-size: 14px; }
+th, td { padding: 8px 12px 8px 0; border-bottom: 1px solid var(--grid); text-align: left; vertical-align: top; }
+th { position: sticky; top: 0; background: var(--surface); color: var(--ink-2); font-weight: 500; white-space: nowrap; }
+.n { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+.steps { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 20px; margin: 16px 0 0; padding: 0; list-style: none; }
+.steps li { padding-top: 12px; border-top: 2px solid var(--axis); font-size: 14px; }
+.steps strong { display: block; font-size: 16px; }
+.steps span { color: var(--ink-2); }
+
+@media (max-width: 720px) {
+  .tiles { grid-template-columns: 1fr 1fr; }
+  .tiles .hero { grid-column: 1 / -1; }
+  .dot path { stroke-width: 5px; }
+  .dot .ring { stroke-width: 7px; }
+  .dot .halo { stroke-width: 14px; }
+  .dot.exposed .ring { stroke-width: 11px; }
+  .dot.exposed .mark { stroke-width: 8px; }
+}
