@@ -1,0 +1,129 @@
+# Quake supplier exposure
+
+[![ci](https://github.com/Siddbhamare/quake-supplier-exposure/actions/workflows/ci.yml/badge.svg)](https://github.com/Siddbhamare/quake-supplier-exposure/actions/workflows/ci.yml)
+[![refresh](https://github.com/Siddbhamare/quake-supplier-exposure/actions/workflows/refresh.yml/badge.svg)](https://github.com/Siddbhamare/quake-supplier-exposure/actions/workflows/refresh.yml)
+
+**[Live dashboard](https://siddbhamare.github.io/quake-supplier-exposure/)** · [dbt docs and lineage](https://siddbhamare.github.io/quake-supplier-exposure/dbt/index.html) · [Spec](SPEC.md)
+
+When a strong earthquake hits, a purchasing team wants to know within the day which of its plants and tier-1 suppliers were close to it, and how much spend sits with them. This pipeline answers that question every day. It loads the public USGS earthquake feed, keeps one clean row per event in an Apache Iceberg table, joins it to a supplier list in dbt, and publishes the answer as a page.
+
+> **The company is invented.** Its 10 plants, 48 suppliers and all spend are synthetic, and every spend column says so in its name. The earthquakes are real.
+
+[![The dashboard: a headline figure, four totals, and a world map of quakes, plants and suppliers](docs/dashboard.png)](https://siddbhamare.github.io/quake-supplier-exposure/)
+
+## How it works
+
+This is what runs today. GitHub Actions is the daily scheduler, so the demo costs nothing.
+
+```mermaid
+flowchart LR
+    usgs[USGS feed<br>M4.5+, past 7 days] -->|fetch| raw[Bronze<br>raw JSON, never edited]
+    raw -->|PyIceberg| silver[Silver<br>Iceberg table<br>one row per event]
+    silver -->|dbt on DuckDB| gold[Gold<br>exposure marts]
+    seeds[Plants and suppliers<br>synthetic CSV] --> gold
+    gold --> checks{Data checks}
+    checks -->|pass| page[Dashboard<br>GitHub Pages]
+    checks -->|fail| stop[Run stops<br>yesterday's page stays]
+```
+
+On a laptop the same steps run from `make`, or as an Airflow 3 DAG: `fetch >> load_silver >> dbt_build >> data_checks`.
+
+The AWS version is written in Terraform and tested against a local fake of AWS. **It has not been deployed.**
+
+```mermaid
+flowchart LR
+    timer[EventBridge<br>Scheduler] --> fn[Lambda] --> s3[S3 bronze]
+    usgs[USGS feed] --> fn
+    s3 -->|PyIceberg| silver[Iceberg silver<br>Glue catalog, S3]
+    silver -->|dbt-athena| gold[Iceberg gold] --> athena[Athena<br>100 MB limit per query]
+```
+
+## Four things that would have made the answer wrong
+
+- **Counting spend twice.** A supplier near three quakes appears three times in the join. In the week of 2 November 2026, summing over the join gives $54.5M. The right answer is $29.9M, because each supplier counts once a week.
+- **Events that disappear.** USGS deletes events, merges them under a new id, or revises them below M4.5. They then vanish from the feed without a message. The load compares each snapshot with the table and drops rows that USGS no longer lists.
+- **A short answer that looks fine.** A feed cut off halfway would look like dozens of deletions. The fetch compares the event count in the feed's own header with the events listed, and saves nothing if they differ.
+- **Quakes that are not quakes.** The feed also carries landslides and explosions. An [M4.9 landslide in Taiwan](https://earthquake.usgs.gov/earthquakes/eventpage/us6000qu4q) in July 2025 was 79 km from the Taichung plant and would have marked it as exposed.
+
+## Run it locally
+
+You need [uv](https://docs.astral.sh/uv/) and `make`, on macOS or Linux. No accounts and no keys.
+
+```bash
+git clone https://github.com/Siddbhamare/quake-supplier-exposure && cd quake-supplier-exposure
+make setup
+make backfill    # once: the past 10 weeks, for the weekly chart
+make run-local   # fetch, silver, dbt, checks, export
+make serve       # http://localhost:8000
+```
+
+`make dag` runs the same pipeline once through Airflow, and `make airflow` starts Airflow with its web page. Airflow gets a virtualenv of its own, because its constraints file rules out dbt-core.
+
+## Tests
+
+`make check` runs everything below, and so does CI on every push.
+
+| What | How many | Examples |
+|---|---|---|
+| pytest | 42 | Loading a file twice changes nothing. An older revision that arrives late is ignored. HTTP 500 is retried three times. |
+| dbt data tests | 38 | Keys are unique, coordinates are in range, a supplier appears once per week |
+| dbt unit tests | 4 | Magnitude 5.4 and 5.5 get different radii |
+
+Three tests carry most of the weight:
+
+- The whole pipeline runs on a saved USGS file and must match a calculation in plain Python that shares no code with it. That calculation even uses a different distance formula.
+- The distance macro must be within 1% of reference distances for three city pairs, one of them across the date line.
+- The compiled dbt models must also be valid Athena SQL, although they are built on DuckDB.
+
+## How it fails
+
+| Problem | What happens |
+|---|---|
+| USGS answers HTTP 500 or times out | Three retries, then the run stops. Nothing is saved. |
+| The feed is empty or shorter than it says | The run stops. Nothing is saved. |
+| A dbt test fails | The run stops before publishing. |
+| The table is empty, or nothing new for 26 hours | `data_checks` stops the run. |
+| The page does not draw | The daily job loads it in a browser first, and does not publish it. |
+| Runs stop altogether | The page itself says that its data is old after 48 hours. |
+
+In each case the previous page stays online. A forced failure looks like this:
+
+```console
+$ WAREHOUSE=/tmp/empty make data-checks
+DataCheckError: silver.earthquakes has 0 rows
+make: *** [data-checks] Error 1
+```
+
+Log lines are JSON and share one `run_id` per run, so one search finds the whole story.
+
+## Choices and what they cost
+
+| Choice | Instead of | Why, and the price |
+|---|---|---|
+| Iceberg for silver | Plain Parquet files | Updates and deletes in one atomic commit, plus history. It needs a catalog. |
+| PyIceberg | Glue with Spark | About 1,500 rows do not need a cluster. It would not suit billions. |
+| Athena | Redshift Serverless | No cost when idle. Slower for many users at once. |
+| Local Airflow | Managed Airflow (MWAA) | No environment to pay for around the clock. It only runs while the laptop does. |
+| GitHub Actions for the demo | A server | Free for public repos. The start time is not guaranteed. |
+| A static page | A BI tool | Nothing to log in to or keep running. No ad-hoc filters. |
+
+## Cost
+
+- **The demo: $0.** GitHub Actions and Pages are free for public repositories.
+- **AWS: estimated at well under $1 a month, not measured,** because nothing has been deployed. [infra/README.md](infra/README.md) lists every resource with its price and source. Three limits are built in: Athena stops any query at 100 MB, the Lambda function can only run once at a time, and `infra/teardown.sh` removes everything.
+
+## Limitations
+
+- "Exposed" means inside a radius: 100 km from M4.5, 300 km from M5.5, 600 km from M6.5. Those radii are an assumption made for this project. They are not a seismological standard.
+- The rule ignores depth, soil and building strength. A deep quake shakes the surface less than a shallow one of the same size, and the rule treats them alike.
+- Distances are to the epicentre, a single point. A large quake breaks along a fault that can be hundreds of kilometres long.
+- Distances assume a round earth, which is off by up to about 0.5%.
+- Every run replays all raw files. That is simple and always repeatable, and fine for years at about 64 KB a day.
+
+## Data and licences
+
+Earthquake data courtesy of the U.S. Geological Survey, from the [real-time feed](https://earthquake.usgs.gov/earthquakes/feed/v1.0/geojson.php) and the [event API](https://earthquake.usgs.gov/fdsnws/event/1/). USGS data is in the public domain. This project is not affiliated with USGS. The land outline comes from [Natural Earth](https://www.naturalearthdata.com/) (public domain) through [world-atlas](https://github.com/topojson/world-atlas) (ISC). Company names were made up for this project. The code is under the [MIT licence](LICENSE).
+
+## Built with Claude Code
+
+This project was built with [Claude Code](https://claude.com/claude-code) from a written plan. The plan fixed the business question, the stack, the acceptance tests, and the rules on cost, security and honesty ([CLAUDE.md](CLAUDE.md)). Claude Code wrote the code, the tests, the supplier list and these documents. The measured numbers on this page come from commands run on this repository. The AWS cost is an estimate and says so.
