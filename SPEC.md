@@ -1,0 +1,92 @@
+# SPEC: quake-supplier-exposure
+
+## Business question
+Which plants and tier-1 suppliers were within an exposure radius of an M4.5+ earthquake in the past 7 days, and how much (synthetic) annual spend is exposed?
+
+## Sources
+| Source | Use | Link |
+|---|---|---|
+| USGS real-time feed `4.5_week.geojson` | Daily load. Every fetch is a full snapshot of the past 7 days | https://earthquake.usgs.gov/earthquakes/feed/v1.0/geojson.php |
+| USGS FDSN event API | One-time backfill, so weekly trends have history on day one | https://earthquake.usgs.gov/fdsnws/event/1/ |
+| `dbt/seeds/plants.csv`, `dbt/seeds/suppliers.csv` | Fictional manufacturer. Real city coordinates, invented names, invented spend | this repo |
+
+Credit line: "Earthquake data courtesy of the U.S. Geological Survey". USGS data is in the public domain.
+
+## Exposure rule (a project assumption, not a standard)
+| Magnitude | Radius | `exposure_band` |
+|---|---|---|
+| 4.5 up to, not including, 5.5 | 100 km | `within_100km` |
+| 5.5 up to, not including, 6.5 | 300 km | `within_300km` |
+| 6.5 and above | 600 km | `within_600km` |
+
+Distance is great-circle (haversine) with earth radius 6371.0088 km, from the epicentre to the site. Depth, soil and building strength are ignored.
+
+A supplier counts as exposed when its own site is inside a radius. Its full annual spend is then counted once per period, however many quakes hit it.
+
+## Layers and schemas
+
+**Bronze** `raw/usgs/dt=YYYY-MM-DD/HHMMSS.json`: the response body exactly as received, stamped with the UTC fetch time. Never edited. Silver can always be rebuilt from it.
+
+**Silver** Iceberg table `silver.earthquakes`, format version 2, one row per event:
+
+| Column | Type | Note |
+|---|---|---|
+| event_id | string | key |
+| event_time_utc | timestamp | from epoch milliseconds |
+| updated_time_utc | timestamp | latest wins |
+| magnitude | double | |
+| mag_type | string | |
+| depth_km | double | |
+| latitude, longitude | double | GeoJSON order is lon, lat, depth |
+| place, status | string | |
+| tsunami | int | |
+| event_url | string | |
+| ingested_at_utc | timestamp | fetch time taken from the raw file name, so rebuilds are repeatable |
+| source_file | string | |
+
+**Gold** (dbt):
+
+| Model | Grain | Columns |
+|---|---|---|
+| `dim_earthquakes` | event | event_id, event_time_utc, week_start, magnitude, mag_type, depth_km, latitude, longitude, place, status, event_url, exposure_radius_km, ingested_at_utc |
+| `fct_site_quake_exposure` | event x site, only pairs inside the radius | event_id, site_id, site_type, distance_km, magnitude, exposure_band, event_time_utc |
+| `mart_weekly_supplier_exposure` | ISO week x supplier, only exposed suppliers | week_start, supplier_id, plant_id, max_magnitude, min_distance_km, spend_exposed_usd_synthetic |
+| `mart_last_7_days_exposure` | site, only exposed sites | site_id, site_type, quake_count, max_magnitude, min_distance_km, nearest_event_id, spend_exposed_usd_synthetic |
+
+`mart_last_7_days_exposure` answers the business question. "Past 7 days" ends at the newest `ingested_at_utc` in silver, not at the clock time of the query, so the same data always gives the same answer.
+
+Two additions to the original plan: `dim_earthquakes` (without it nobody can count quakes that hit nothing) and `mart_last_7_days_exposure` (a Monday-based weekly mart cannot answer a rolling 7-day question).
+
+**Published file** `site/data/dashboard.json`, the only thing the dashboard reads:
+
+| Key | Content |
+|---|---|
+| `as_of_utc`, `window_days` | end and length of the window |
+| `kpis` | quakes, plants_exposed, plants_total, suppliers_exposed, suppliers_total, spend_exposed_usd_synthetic, spend_total_usd_synthetic |
+| `quakes[]` | event_id, time_utc, magnitude, depth_km, latitude, longitude, place, url, radius_km, sites_exposed |
+| `sites[]` | site_id, site_type, name, city, country, latitude, longitude, plant_id, spend_usd_synthetic, exposed, quake_count, max_magnitude, min_distance_km, nearest_event_id |
+| `weekly[]` | week_start, quakes, suppliers_exposed, spend_exposed_usd_synthetic, in_progress |
+| `pipeline` | built_at_utc, run_id, git_sha, silver_rows, raw_files, raw_bytes_latest, dbt {tests_passed, tests_total, models_built, elapsed_s} |
+
+## Behaviour that tests must prove
+1. Epoch milliseconds become UTC datetimes; coordinates are read as lon, lat, depth.
+2. Loading the same raw file twice changes nothing.
+3. A revised event replaces the old row; an older revision arriving late does not.
+4. An event USGS withdraws, renumbers or downgrades below M4.5 leaves silver on the next load.
+5. HTTP 500 is retried three times, then the run fails. A feed with zero events, or with fewer events than its own header announces, fails too. None of them touches existing data.
+6. Haversine is within 1% of the WGS84 geodesic (computed with GeographicLib 2.1) for three city pairs: Tokyo-Osaka 393.2 km, New York-London 5,585.2 km, Suva-Apia 1,151.1 km across the date line.
+7. Magnitude band edges: 5.4 vs 5.5 and 6.4 vs 6.5 get different radii.
+8. A supplier hit by several quakes in one week is counted once.
+9. Data older than 26 hours, or an empty silver table, fails the run.
+
+Pass threshold: every test green in CI.
+
+## Where it runs
+| Path | Bronze | Catalog | Warehouse | Orchestrator |
+|---|---|---|---|---|
+| Local | folder | SQLite | DuckDB | Airflow 3.4 or `make run-local` |
+| Public demo | `data` branch | SQLite, rebuilt each run | DuckDB | GitHub Actions, daily |
+| AWS (written, not deployed) | S3, written by Lambda | Glue | Athena | EventBridge for the fetch, then by hand |
+
+## Out of scope
+Redshift, Glue jobs, MWAA, streaming, alerting, damage estimates, real supplier data, and forecasting.
