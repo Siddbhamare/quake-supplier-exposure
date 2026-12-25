@@ -1,0 +1,21 @@
+# No secrets here. AWS credentials come from the usual AWS profile or environment.
+# Run dbt from the repo root: DUCKDB_PATH is relative to the folder dbt is started in.
+quake_exposure:
+  target: local
+  outputs:
+    local:
+      type: duckdb
+      path: "{{ env_var('DUCKDB_PATH', 'data/quake.duckdb') }}"
+      schema: gold
+      threads: 4
+      extensions: [iceberg]
+
+    athena:
+      type: athena
+      region_name: "{{ env_var('AWS_REGION', '') }}"
+      s3_staging_dir: "{{ env_var('ATHENA_RESULTS', '') }}"
+      s3_data_dir: "{{ env_var('ATHENA_GOLD', '') }}"
+      work_group: "{{ env_var('ATHENA_WORKGROUP', '') }}"
+      database: awsdatacatalog
+      schema: gold
+      threads: 4

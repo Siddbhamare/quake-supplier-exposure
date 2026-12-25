@@ -1,0 +1,16 @@
+sources:
+  - name: silver
+    description: Iceberg table written by silver/load.py.
+    schema: silver
+    tables:
+      - name: earthquakes
+        config:
+          # DuckDB reads the Iceberg metadata file directly. dbt-athena ignores this and uses the Glue table.
+          external_location: "iceberg_scan('{{ env_var('SILVER_METADATA', '') }}')"
+
+models:
+  - name: stg_earthquakes
+    description: silver.earthquakes, unchanged, as the single entry point for the gold models.
+    columns:
+      - name: event_id
+        data_tests: [unique, not_null]
