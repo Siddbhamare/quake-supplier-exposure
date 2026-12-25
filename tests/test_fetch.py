@@ -1,0 +1,86 @@
+"""Fetch is tested against a real local HTTP server, so the retry logic itself runs."""
+
+import json
+from datetime import UTC, date, datetime
+from http.server import BaseHTTPRequestHandler, HTTPServer
+from threading import Thread
+
+import pytest
+import requests
+
+from ingest.fetch import BadFeedError, backfill_params, check_complete, get, raw_path, save
+
+
+@pytest.fixture
+def usgs():
+    """A stand-in for USGS that answers with the queued status codes, then 200."""
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_GET(self):
+            server.hits += 1
+            status = server.statuses.pop(0) if server.statuses else 200
+            self.send_response(status)
+            self.end_headers()
+            self.wfile.write(b'{"features": [{}]}')
+
+        def log_message(self, *args):
+            pass
+
+    server = HTTPServer(("127.0.0.1", 0), Handler)
+    server.hits, server.statuses = 0, []
+    server.url = f"http://127.0.0.1:{server.server_port}/"
+    Thread(target=server.serve_forever, daemon=True).start()
+    yield server
+    server.shutdown()
+    server.server_close()
+
+
+def test_recovers_after_two_http_500s(usgs):
+    usgs.statuses = [500, 500]
+    assert get(usgs.url, backoff=0) == b'{"features": [{}]}'
+    assert usgs.hits == 3
+
+
+def test_gives_up_after_three_retries(usgs):
+    usgs.statuses = [500] * 10
+    with pytest.raises(requests.RequestException):
+        get(usgs.url, backoff=0)
+    assert usgs.hits == 4  # the first try plus three retries
+
+
+def test_http_404_fails_without_retrying(usgs):
+    usgs.statuses = [404]
+    with pytest.raises(requests.HTTPError):
+        get(usgs.url, backoff=0)
+    assert usgs.hits == 1
+
+
+def feed(announced: int, listed: int) -> bytes:
+    return json.dumps({"metadata": {"count": announced}, "features": [{}] * listed}).encode()
+
+
+def test_complete_feed_passes():
+    assert check_complete(feed(announced=3, listed=3)) == 3
+
+
+def test_empty_feed_is_an_error():
+    with pytest.raises(BadFeedError, match="zero events"):
+        check_complete(feed(announced=0, listed=0))
+
+
+def test_feed_shorter_than_it_announces_is_an_error():
+    with pytest.raises(BadFeedError, match="announces 94 events but lists 40"):
+        check_complete(feed(announced=94, listed=40))
+
+
+def test_raw_file_is_byte_identical_and_partitioned_by_day(tmp_path):
+    body = json.dumps({"features": [{}]}).encode()
+    fetched_at = datetime(2026, 12, 25, 6, 5, 4, tzinfo=UTC)
+    path = save(body, str(tmp_path), fetched_at)
+    assert path == raw_path(str(tmp_path), fetched_at) == f"{tmp_path}/usgs/dt=2026-12-25/060504.json"
+    assert open(path, "rb").read() == body
+
+
+def test_backfill_starts_on_a_monday():
+    # 2026-12-25 is a Friday, so its week began on Monday 2026-12-21; ten weeks earlier is 2026-10-12
+    assert backfill_params(10, date(2026, 12, 25))["starttime"] == "2026-10-12"
