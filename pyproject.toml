@@ -1,0 +1,43 @@
+[project]
+name = "quake-supplier-exposure"
+version = "0.1.0"
+description = "Which plants and tier-1 suppliers were near an M4.5+ earthquake in the past 7 days, and how much synthetic spend is exposed?"
+readme = "README.md"
+requires-python = "==3.12.*"
+license = "MIT"
+dependencies = [
+    "dbt-athena==1.11.3",
+    "dbt-core==1.12.8",
+    "dbt-duckdb==1.12.0",
+    "duckdb==2.0.1",
+    "fsspec",
+    "pyiceberg[glue,pyarrow,s3fs,sql-sqlite]==0.12.0",
+    "requests==2.34.2",
+]
+
+[dependency-groups]
+dev = [
+    "moto[glue,s3,server]==5.2.7",
+    "pytest==9.2.0",
+    "ruff==0.17.8",
+]
+
+# What goes into the Lambda zip. boto3 comes with the Lambda runtime.
+lambda = ["fsspec", "requests"]
+
+[tool.uv]
+package = false
+default-groups = ["dev"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+
+[tool.ruff]
+line-length = 110
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "S", "RUF"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101", "S603", "S607"]

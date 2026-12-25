@@ -1,0 +1,9 @@
+{
+  "permissions": {
+    "deny": ["Read(./.env)", "Read(./.env.*)", "Read(~/.aws/**)", "Bash(aws * delete-*)", "Bash(aws redshift-serverless create-*)", "Bash(aws glue create-job*)", "Bash(aws ec2 run-instances*)"],
+    "ask": ["Bash(aws *)", "Bash(terraform apply*)", "Bash(git push*)"]
+  },
+  "hooks": {
+    "Stop": [{ "hooks": [{ "type": "command", "command": "make check 1>&2 || exit 2" }] }]
+  }
+}
