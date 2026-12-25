@@ -1,0 +1,138 @@
+models:
+  - name: dim_earthquakes
+    description: One row per M4.5+ earthquake, with the exposure radius its magnitude gets.
+    columns:
+      - name: event_id
+        data_tests: [unique, not_null]
+      - name: event_time_utc
+        data_tests: [not_null]
+      - name: magnitude
+        data_tests:
+          - not_null
+          - between: {arguments: {min_value: 4.5, max_value: 10}}
+      - name: latitude
+        data_tests:
+          - not_null
+          - between: {arguments: {min_value: -90, max_value: 90}}
+      - name: longitude
+        data_tests:
+          - not_null
+          - between: {arguments: {min_value: -180, max_value: 180}}
+      - name: exposure_radius_km
+        description: 100, 300 or 600 km by magnitude band. A project assumption, not a standard.
+        data_tests:
+          - accepted_values: {arguments: {values: [100, 300, 600], quote: false}}
+
+  - name: fct_site_quake_exposure
+    description: One row per earthquake and site, only where the site is inside the radius.
+    data_tests:
+      - unique_together: {arguments: {columns: [event_id, site_id]}}
+    columns:
+      - name: event_id
+        data_tests:
+          - not_null
+          - relationships: {arguments: {to: ref('dim_earthquakes'), field: event_id}}
+      - name: site_id
+        data_tests: [not_null]
+      - name: site_type
+        data_tests:
+          - accepted_values: {arguments: {values: [plant, supplier]}}
+      - name: distance_km
+        description: Great-circle distance from epicentre to site.
+        data_tests:
+          - between: {arguments: {min_value: 0, max_value: 600}}
+      - name: exposure_band
+        data_tests:
+          - accepted_values: {arguments: {values: [within_100km, within_300km, within_600km]}}
+
+  - name: mart_weekly_supplier_exposure
+    description: One row per ISO week (Monday start, UTC) and exposed supplier.
+    data_tests:
+      - unique_together: {arguments: {columns: [week_start, supplier_id]}}
+    columns:
+      - name: supplier_id
+        data_tests:
+          - not_null
+          - relationships: {arguments: {to: ref('suppliers'), field: supplier_id}}
+      - name: spend_exposed_usd_synthetic
+        description: SYNTHETIC. The supplier's full annual spend, counted once per week.
+        data_tests: [not_null]
+
+  - name: mart_last_7_days_exposure
+    description: Sites inside at least one exposure radius in the 7 days before the newest load.
+    columns:
+      - name: site_id
+        data_tests: [unique, not_null]
+      - name: spend_exposed_usd_synthetic
+        description: SYNTHETIC. Null for plants, because spend belongs to suppliers.
+
+unit_tests:
+  - name: magnitude_band_edges_get_different_radii
+    model: dim_earthquakes
+    given:
+      - input: ref('stg_earthquakes')
+        rows:
+          - {event_id: a, magnitude: 5.4}
+          - {event_id: b, magnitude: 5.5}
+          - {event_id: c, magnitude: 6.4}
+          - {event_id: d, magnitude: 6.5}
+    expect:
+      rows:
+        - {event_id: a, exposure_radius_km: 100}
+        - {event_id: b, exposure_radius_km: 300}
+        - {event_id: c, exposure_radius_km: 300}
+        - {event_id: d, exposure_radius_km: 600}
+
+  - name: only_sites_inside_the_radius_are_exposed
+    description: >
+      One degree of longitude on the equator is 111.195 km, so 0.89 degrees is 99.0 km
+      and 0.91 degrees is 101.2 km. Only the first is inside a 100 km radius.
+    model: fct_site_quake_exposure
+    given:
+      - input: ref('dim_earthquakes')
+        rows:
+          - {event_id: near, latitude: 0, longitude: 0.89, magnitude: 5.0, exposure_radius_km: 100}
+          - {event_id: far, latitude: 0, longitude: 0.91, magnitude: 5.0, exposure_radius_km: 100}
+      - input: ref('plants')
+        rows: [{plant_id: P1, latitude: 0, longitude: 0}]
+      - input: ref('suppliers')
+        rows: []
+    expect:
+      rows:
+        - {event_id: near, site_id: P1, site_type: plant, distance_km: 99.0, exposure_band: within_100km}
+
+  - name: supplier_hit_twice_in_a_week_is_counted_once
+    model: mart_weekly_supplier_exposure
+    given:
+      - input: ref('fct_site_quake_exposure')
+        rows:
+          - {event_id: q1, site_id: S1, site_type: supplier, distance_km: 80, magnitude: 4.9, event_time_utc: "2026-12-21 00:00:00"}
+          - {event_id: q2, site_id: S1, site_type: supplier, distance_km: 40, magnitude: 4.6, event_time_utc: "2026-12-27 23:59:59"}
+          - {event_id: q3, site_id: S1, site_type: supplier, distance_km: 90, magnitude: 5.0, event_time_utc: "2026-12-28 00:00:00"}
+          - {event_id: q1, site_id: P1, site_type: plant, distance_km: 10, magnitude: 4.9, event_time_utc: "2026-12-21 00:00:00"}
+      - input: ref('suppliers')
+        rows: [{supplier_id: S1, plant_id: P1, annual_spend_usd_synthetic: 1000000}]
+    expect:
+      rows:
+        - {week_start: "2026-12-21", supplier_id: S1, plant_id: P1, max_magnitude: 4.9, min_distance_km: 40, spend_exposed_usd_synthetic: 1000000}
+        - {week_start: "2026-12-28", supplier_id: S1, plant_id: P1, max_magnitude: 5.0, min_distance_km: 90, spend_exposed_usd_synthetic: 1000000}
+
+  - name: seven_day_window_ends_at_the_newest_load
+    model: mart_last_7_days_exposure
+    given:
+      - input: ref('dim_earthquakes')
+        rows:
+          - {event_id: old_load, ingested_at_utc: "2026-12-20 06:00:00"}
+          - {event_id: new_load, ingested_at_utc: "2026-12-25 06:00:00"}
+      - input: ref('fct_site_quake_exposure')
+        rows:
+          - {event_id: too_old, site_id: S1, site_type: supplier, distance_km: 5, magnitude: 6.0, event_time_utc: "2026-12-18 06:00:00"}
+          - {event_id: in_a, site_id: S1, site_type: supplier, distance_km: 70, magnitude: 4.8, event_time_utc: "2026-12-18 06:00:01"}
+          - {event_id: in_b, site_id: S1, site_type: supplier, distance_km: 60, magnitude: 4.5, event_time_utc: "2026-12-24 12:00:00"}
+          - {event_id: in_b, site_id: P1, site_type: plant, distance_km: 30, magnitude: 4.5, event_time_utc: "2026-12-24 12:00:00"}
+      - input: ref('suppliers')
+        rows: [{supplier_id: S1, annual_spend_usd_synthetic: 1000000}]
+    expect:
+      rows:
+        - {site_id: S1, site_type: supplier, quake_count: 2, max_magnitude: 4.8, min_distance_km: 60, nearest_event_id: in_b, spend_exposed_usd_synthetic: 1000000}
+        - {site_id: P1, site_type: plant, quake_count: 1, max_magnitude: 4.5, min_distance_km: 30, nearest_event_id: in_b, spend_exposed_usd_synthetic: null}

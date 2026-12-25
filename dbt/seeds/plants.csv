@@ -1,0 +1,11 @@
+plant_id,name,city,country,latitude,longitude
+PLT-01,Columbus Assembly Plant,Columbus,US,39.9612,-82.9988
+PLT-02,Puebla Drive Plant,Puebla,MX,19.0414,-98.2063
+PLT-03,Campinas Motor Plant,Campinas,BR,-22.9056,-47.0608
+PLT-04,Stuttgart Gearbox Plant,Stuttgart,DE,48.7758,9.1829
+PLT-05,Wroclaw Assembly Plant,Wroclaw,PL,51.1079,17.0385
+PLT-06,Bursa Components Plant,Bursa,TR,40.1826,29.0665
+PLT-07,Nagoya Servo Plant,Nagoya,JP,35.1815,136.9066
+PLT-08,Taichung Linear Motion Plant,Taichung,TW,24.1477,120.6736
+PLT-09,Coimbatore Motor Plant,Coimbatore,IN,11.0168,76.9558
+PLT-10,Karawang Assembly Plant,Karawang,ID,-6.3227,107.3376

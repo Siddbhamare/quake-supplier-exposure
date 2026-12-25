@@ -1,0 +1,21 @@
+name: quake_exposure
+version: "1.0.0"
+profile: quake_exposure
+
+flags:
+  send_anonymous_usage_stats: false
+
+models:
+  quake_exposure:
+    staging:
+      +materialized: view
+    marts:
+      +materialized: table
+      +table_type: iceberg # for the athena target; dbt-duckdb ignores it
+
+seeds:
+  quake_exposure:
+    plants:
+      +column_types: {latitude: double, longitude: double}
+    suppliers:
+      +column_types: {latitude: double, longitude: double, annual_spend_usd_synthetic: bigint}

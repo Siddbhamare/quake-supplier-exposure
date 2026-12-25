@@ -1,0 +1,49 @@
+supplier_id,name,tier,plant_id,city,country,latitude,longitude,annual_spend_usd_synthetic,is_synthetic
+SUP-001,Quandersnick Magnet Wire,1,PLT-01,Fort Wayne,US,41.0793,-85.1394,7800000,true
+SUP-002,Quibbenfeld Stampings,1,PLT-01,Grand Rapids,US,42.9634,-85.6681,9200000,true
+SUP-003,Bibblestrand Hydraulics,1,PLT-01,Milwaukee,US,43.0389,-87.9065,6400000,true
+SUP-004,Drubelin Driveline,1,PLT-01,Toledo,US,41.6528,-83.5379,8100000,true
+SUP-005,Fennarack Investment Castings,1,PLT-01,Portland,US,45.5152,-122.6784,5600000,true
+SUP-006,Kivvermark Control Chips,1,PLT-01,San Jose,US,37.3382,-121.8863,12500000,true
+SUP-007,Tazzimord Wire Harness,1,PLT-02,Toluca,MX,19.2826,-99.6557,6900000,true
+SUP-008,Brellonic Machining,1,PLT-02,Queretaro,MX,20.5888,-100.3899,5300000,true
+SUP-009,Zanthelow Forgings,1,PLT-02,Monterrey,MX,25.6866,-100.3161,8700000,true
+SUP-010,Oquendry Circuit Boards,1,PLT-02,Guadalajara,MX,20.6597,-103.3496,7400000,true
+SUP-011,Hobrenzi Fasteners,1,PLT-02,Torrance,US,33.8358,-118.3406,3200000,true
+SUP-012,Klimtorra Foundry,1,PLT-03,Joinville,BR,-26.3044,-48.8487,7100000,true
+SUP-013,Luppineau Axles,1,PLT-03,Caxias do Sul,BR,-29.1678,-51.1794,4800000,true
+SUP-014,Mordabex Pressings,1,PLT-03,Betim,BR,-19.9678,-44.1983,5900000,true
+SUP-015,Nuvvington Copper Parts,1,PLT-03,Santiago,CL,-33.4489,-70.6693,6200000,true
+SUP-016,Ostrubelle Steel Wire,1,PLT-03,Concepcion,CL,-36.8270,-73.0498,2700000,true
+SUP-017,Pellagrost Zinc Alloys,1,PLT-03,Lima,PE,-12.0464,-77.0428,3100000,true
+SUP-018,Vorgelthwaite Tooling,1,PLT-04,Chemnitz,DE,50.8278,12.9214,4600000,true
+SUP-019,Skarnavel Springs,1,PLT-04,Hagen,DE,51.3671,7.4633,3800000,true
+SUP-020,Trundelac Bearings,1,PLT-04,Schweinfurt,DE,50.0492,10.2194,11400000,true
+SUP-021,Ubberwick Gearboxes,1,PLT-04,Modena,IT,44.6471,10.9252,8900000,true
+SUP-022,Wumbershaw Precision Parts,1,PLT-04,Coventry,GB,52.4068,-1.5197,4200000,true
+SUP-023,Zubberline Machined Parts,1,PLT-05,Rzeszow,PL,50.0413,21.9990,5100000,true
+SUP-024,Yelverstrom Castings,1,PLT-05,Gliwice,PL,50.2945,18.6714,6600000,true
+SUP-025,Glimmerost Seals,1,PLT-05,Poznan,PL,52.4064,16.9252,2400000,true
+SUP-026,Jorvaska Special Steels,1,PLT-05,Sheffield,GB,53.3811,-1.4701,5700000,true
+SUP-027,Izzomere Brass Fittings,1,PLT-05,Brescia,IT,45.5416,10.2118,3300000,true
+SUP-028,Rimbolden Aluminium Castings,1,PLT-06,Izmir,TR,38.4237,27.1428,6300000,true
+SUP-029,Dripplemark Gears,1,PLT-06,Konya,TR,37.8746,32.4932,3900000,true
+SUP-030,Grunfarthing Coatings,1,PLT-06,Gebze,TR,40.8028,29.4307,2900000,true
+SUP-031,Plinkadore Stainless Parts,1,PLT-06,Terni,IT,42.5636,12.6427,5500000,true
+SUP-032,Snavelund Motors,1,PLT-07,Hamamatsu,JP,34.7108,137.7261,9800000,true
+SUP-033,Thrumbeck Bolts,1,PLT-07,Higashiosaka,JP,34.6794,135.6009,2600000,true
+SUP-034,Crumblewick Encoders,1,PLT-07,Utsunomiya,JP,36.5551,139.8828,4700000,true
+SUP-035,Belfranque Magnetics,1,PLT-07,Sendai,JP,38.2682,140.8694,7600000,true
+SUP-036,Dossimund Extrusions,1,PLT-07,Toyama,JP,36.6953,137.2113,5200000,true
+SUP-037,Ermvaldt Power Modules,1,PLT-08,Hsinchu,TW,24.8138,120.9675,14500000,true
+SUP-038,Frostlebury Screws,1,PLT-08,Kaohsiung,TW,22.6273,120.3014,3500000,true
+SUP-039,Ghyrandel Cable Assemblies,1,PLT-08,Cebu City,PH,10.3157,123.8854,2800000,true
+SUP-040,Hexwobble Connectors,1,PLT-08,Calamba,PH,14.2117,121.1653,4400000,true
+SUP-041,Jabbrun Machine Castings,1,PLT-09,Hosur,IN,12.7409,77.8253,4100000,true
+SUP-042,Krindlewax Rubber Mouldings,1,PLT-09,Chennai,IN,13.0827,80.2707,3600000,true
+SUP-043,Lorquandt Controllers,1,PLT-09,Bengaluru,IN,12.9716,77.5946,6800000,true
+SUP-044,Murbleton Fabrication,1,PLT-09,Tiruchirappalli,IN,10.7905,78.7047,2300000,true
+SUP-045,Nerriveld Sheet Metal,1,PLT-10,Bandung,ID,-6.9175,107.6191,2500000,true
+SUP-046,Opplegrum Plastics,1,PLT-10,Surabaya,ID,-7.2575,112.7521,3400000,true
+SUP-047,Pranzelow Sensors,1,PLT-10,Christchurch,NZ,-43.5321,172.6362,1900000,true
+SUP-048,Rostiquil Die Castings,1,PLT-10,Hamilton,NZ,-37.7870,175.2793,1600000,true
