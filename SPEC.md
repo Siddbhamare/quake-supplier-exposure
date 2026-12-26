@@ -7,7 +7,7 @@ Which plants and tier-1 suppliers were within an exposure radius of an M4.5+ ear
 | Source | Use | Link |
 |---|---|---|
 | USGS real-time feed `4.5_week.geojson` | Daily load. Every fetch is a full snapshot of the past 7 days | https://earthquake.usgs.gov/earthquakes/feed/v1.0/geojson.php |
-| USGS FDSN event API | Backfill of 10 weeks, for the first run and after a break of more than 7 days | https://earthquake.usgs.gov/fdsnws/event/1/ |
+| USGS FDSN event API | Backfill of 10 weeks: for the first run, after a break of more than 7 days, and every Monday for quakes that USGS added late | https://earthquake.usgs.gov/fdsnws/event/1/ |
 | `dbt/seeds/plants.csv`, `dbt/seeds/suppliers.csv` | Fictional manufacturer. Real city coordinates, invented names, invented spend | this repo |
 
 Credit line: "Earthquake data courtesy of the U.S. Geological Survey". USGS data is in the public domain.
@@ -27,7 +27,7 @@ A supplier counts as exposed when its own site is inside a radius. Its full annu
 
 ## Layers and schemas
 
-**Bronze** `raw/usgs/dt=YYYY-MM-DD/HHMMSS.json`: the response body exactly as received, stamped with the UTC fetch time. Never edited. Silver can always be rebuilt from it.
+**Bronze** `raw/usgs/dt=YYYY-MM-DD/HHMMSS.json`: the response body exactly as received, stamped with the UTC fetch time. Never edited or overwritten. Silver can always be rebuilt from it.
 
 **Silver** Iceberg table `silver.earthquakes`, format version 2, one row per event:
 

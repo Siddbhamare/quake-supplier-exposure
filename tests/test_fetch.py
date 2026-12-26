@@ -9,6 +9,7 @@ import pytest
 import requests
 
 from ingest.fetch import BadFeedError, backfill_params, check_complete, get, main, raw_path, save
+from silver.load import raw_files
 
 
 @pytest.fixture
@@ -88,6 +89,15 @@ def test_raw_file_is_byte_identical_and_partitioned_by_day(tmp_path):
     path = save(body, str(tmp_path), fetched_at)
     assert path == raw_path(str(tmp_path), fetched_at) == f"{tmp_path}/usgs/dt=2026-12-25/060504.json"
     assert open(path, "rb").read() == body
+
+
+def test_two_fetches_in_the_same_second_keep_both_files(tmp_path):
+    fetched_at = datetime(2026, 12, 25, 23, 59, 59, tzinfo=UTC)
+    first = save(b"10 weeks", str(tmp_path), fetched_at)
+    second = save(b"7 days", str(tmp_path), fetched_at)
+    assert open(first, "rb").read() == b"10 weeks"
+    assert open(second, "rb").read() == b"7 days"
+    assert [f[-22:] for f in raw_files(str(tmp_path))] == ["2026-12-25/235959.json", "2026-12-26/000000.json"]
 
 
 def test_backfill_starts_on_a_monday():

@@ -57,7 +57,7 @@ make run-local   # fetch, silver, dbt, checks, export, docs
 make serve       # http://localhost:8000
 ```
 
-Run `make backfill` again after a break of more than 7 days, because the daily feed does not go back further.
+Run `make backfill` again once a week, and after a break of more than 7 days. `make run-local` only reads the 7-day feed.
 
 `make dag` runs the steps from fetch to data checks once through Airflow, and `make export` then updates the page. `make airflow` starts Airflow with its web page. Airflow gets a virtualenv of its own, because its constraints file rules out dbt-core.
 
@@ -67,7 +67,7 @@ Run `make backfill` again after a break of more than 7 days, because the daily f
 
 | What | How many | Examples |
 |---|---|---|
-| pytest | 46 | A run a day gives the same table as a rebuild from nothing. An older revision that arrives late is ignored. HTTP 500 is retried three times. |
+| pytest | 47 | A run a day gives the same table as a rebuild from nothing. An older revision that arrives late is ignored. HTTP 500 is retried three times. |
 | dbt data tests | 38 | Keys are unique, coordinates are in range, a supplier appears once per week |
 | dbt unit tests | 4 | Magnitude 5.4 and 5.5 get different radii |
 
@@ -120,8 +120,8 @@ The pipeline logs one JSON object per line, and all steps of a run share one `ru
 - The rule ignores depth, soil and building strength. A deep quake shakes the surface less than a shallow one of the same size, and the rule treats them alike.
 - Distances are to the epicentre, a single point. A large quake breaks along a fault that can be hundreds of kilometres long.
 - Distances assume a round earth, which is off by up to about 0.5%.
-- The daily feed covers 7 days. What USGS changes later only arrives with the next `make backfill`, so older weeks in the chart can be slightly out of date. The 7-day answer is not affected.
-- Every run replays all raw files. That is simple and always repeatable, and fine for years at about 64 KB a day.
+- USGS adds many quakes late. In a random sample of 120, 27 were first published more than 7 days after they happened, and the slowest took four weeks. The 7-day feed never lists those. So the daily job reads the past 10 weeks again every Monday. The newest weeks in the chart still start too low.
+- Every run replays all raw files. That is simple and always repeatable, and fine for years at about 1.5 MB a week.
 
 ## Data and licences
 
