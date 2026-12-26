@@ -3,11 +3,13 @@
 import json
 import logging
 import urllib.request
+from datetime import datetime
 from functools import partial
 from pathlib import Path
 
 import boto3
 import pytest
+from botocore.exceptions import ClientError
 from moto.server import ThreadedMotoServer
 from pyiceberg.catalog import load_catalog
 
@@ -64,6 +66,22 @@ def test_lambda_writes_a_file_that_silver_loads_into_glue(aws, monkeypatch):
     assert table.metadata_location.startswith("s3://lake/warehouse/")
     assert set(read_rows(table)) == {f["id"] for f in json.loads(FEED)["features"]}
     assert load(files, table)["changed"] == 0
+
+
+def test_lambda_does_not_overwrite_a_file_from_the_same_second(aws, monkeypatch):
+    class Clock(datetime):
+        @classmethod
+        def now(cls, tz):
+            return cls(2026, 12, 25, 6, tzinfo=tz)
+
+    monkeypatch.setenv("BUCKET", "lake")
+    monkeypatch.setattr(lambda_handler, "datetime", Clock)
+    monkeypatch.setattr(lambda_handler, "get", lambda url: FEED)
+    key = lambda_handler.handler({}, None)["key"]
+    monkeypatch.setattr(lambda_handler, "get", lambda url: FEED + b" ")
+    with pytest.raises(ClientError, match="PreconditionFailed"):
+        lambda_handler.handler({}, None)
+    assert aws.get_object(Bucket="lake", Key=key)["Body"].read() == FEED
 
 
 def test_lambda_saves_nothing_when_the_feed_is_empty(aws, monkeypatch):

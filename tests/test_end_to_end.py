@@ -159,6 +159,14 @@ def test_weekly_history_matches_the_independent_calculation(dashboard):
     assert exposed["2026-11-30"] == 0  # a plant has no spend
 
 
+def test_the_page_says_how_much_data_it_was_made_from(dashboard):
+    files = sorted((RAW / "usgs").rglob("*.json"))
+    pipeline = dashboard["pipeline"]
+    assert dashboard["window_days"] == 7
+    assert pipeline["silver_rows"] == len({quake["id"] for quake in OLDER + FEED})
+    assert (pipeline["raw_files"], pipeline["raw_bytes_latest"]) == (len(files), files[-1].stat().st_size)
+
+
 def test_every_dbt_test_passed(dashboard):
     dbt = dashboard["pipeline"]["dbt"]
     assert dbt["tests_passed"] == dbt["tests_total"] > 0
