@@ -14,6 +14,7 @@ def handler(event: dict, context: object) -> dict:
     body = get(FEED_URL)
     events = check_complete(body)
     key = raw_path("raw", fetched_at)
-    boto3.client("s3").put_object(Bucket=os.environ["BUCKET"], Key=key, Body=body)
+    # IfNoneMatch: fail instead of overwriting a file from the same second
+    boto3.client("s3").put_object(Bucket=os.environ["BUCKET"], Key=key, Body=body, IfNoneMatch="*")
     log("fetched", key=key, events=events, bytes=len(body))
     return {"key": key, "events": events}

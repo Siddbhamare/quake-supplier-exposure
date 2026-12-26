@@ -67,7 +67,7 @@ Run `make backfill` again once a week, and after a break of more than 7 days. `m
 
 | What | How many | Examples |
 |---|---|---|
-| pytest | 47 | A run a day gives the same table as a rebuild from nothing. An older revision that arrives late is ignored. HTTP 500 is retried three times. |
+| pytest | 49 | A run a day gives the same table as a rebuild from nothing. An older revision that arrives late is ignored. HTTP 500 is retried three times. |
 | dbt data tests | 38 | Keys are unique, coordinates are in range, a supplier appears once per week |
 | dbt unit tests | 4 | Magnitude 5.4 and 5.5 get different radii |
 

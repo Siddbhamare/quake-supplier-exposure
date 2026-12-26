@@ -46,8 +46,9 @@ jobs:
           newest=$(ls "$RAW_ROOT/usgs" 2>/dev/null | tail -1)
           if [[ "$newest" > "dt=$(date -u -d '7 days ago' +%F)" && $(date -u +%u) != 1 ]]; then
             make fetch
-          else
-            make backfill
+          elif ! make backfill; then
+            # The 7 days come from another USGS service, and are enough for a day. The first run needs all of it.
+            [ -n "$newest" ] && make fetch
           fi
 
       # Before anything else can fail, because tomorrow's feed no longer has all of it.
