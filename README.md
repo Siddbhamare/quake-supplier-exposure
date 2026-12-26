@@ -25,8 +25,8 @@ flowchart LR
     seeds[Plants and suppliers<br>synthetic CSV] --> gold
     gold -->|checks pass| page[Dashboard<br>GitHub Pages]
     gold -->|checks fail| stop[Run stops<br>yesterday's page stays]
-    page ~~~ space["&emsp;&emsp;&emsp;&emsp;&emsp;&emsp;&emsp;"]
-    style space fill:none,stroke:none
+    page ~~~ space[Room for the zoom buttons of GitHub]
+    style space fill:none,stroke:none,color:transparent
 ```
 
 On a laptop the same steps run from `make`, or as an Airflow 3 DAG: `fetch >> load_silver >> dbt_build >> data_checks`.
@@ -39,8 +39,8 @@ flowchart LR
     usgs[USGS feed] --> fn
     s3 -->|PyIceberg| silver[Iceberg silver<br>Glue catalog, S3]
     silver -->|dbt-athena| gold[Iceberg gold] --> athena[Athena<br>100 MB limit per query]
-    athena ~~~ space["&emsp;&emsp;&emsp;&emsp;&emsp;"]
-    style space fill:none,stroke:none
+    athena ~~~ space[Room for the zoom buttons of GitHub]
+    style space fill:none,stroke:none,color:transparent
 ```
 
 ## Four things that would have made the answer wrong
