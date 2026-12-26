@@ -11,6 +11,8 @@ When a strong earthquake hits, a purchasing team wants to know within the day wh
 
 [![The dashboard: the exposed spend, three totals, and a world map of quakes, plants and suppliers](docs/dashboard.png)](https://siddbhamare.github.io/quake-supplier-exposure/)
 
+A second project, [quake-analyst-mcp](https://github.com/Siddbhamare/quake-analyst-mcp), lets Claude query a frozen copy of these tables in SQL.
+
 ## How it works
 
 This is what runs today. GitHub Actions is the daily scheduler, so the demo costs nothing.
