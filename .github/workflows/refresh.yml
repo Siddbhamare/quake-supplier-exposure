@@ -40,10 +40,15 @@ jobs:
           fi
 
       # The feed only goes back 7 days, so the first run, or one after a long break, needs more.
-      - name: Fetch, or backfill 10 weeks
+      # So does every Monday, because USGS adds some quakes weeks after they happened.
+      - name: Fetch 7 days, or 10 weeks
         run: |
           newest=$(ls "$RAW_ROOT/usgs" 2>/dev/null | tail -1)
-          if [[ "$newest" > "dt=$(date -u -d '7 days ago' +%F)" ]]; then make fetch; else make backfill; fi
+          if [[ "$newest" > "dt=$(date -u -d '7 days ago' +%F)" && $(date -u +%u) != 1 ]]; then
+            make fetch
+          else
+            make backfill
+          fi
 
       # Before anything else can fail, because tomorrow's feed no longer has all of it.
       - name: Save the raw file

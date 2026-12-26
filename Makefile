@@ -35,7 +35,7 @@ check: lint test test-dag ## what CI runs
 fetch: ## save the live USGS 7-day feed to data/raw
 	uv run python -m ingest.fetch
 
-backfill: ## save the past 10 weeks: the first time, and after a break of more than 7 days
+backfill: ## save the past 10 weeks: the first time, once a week, and after a break of more than 7 days
 	uv run python -m ingest.fetch --backfill-weeks 10
 
 silver: ## make the Iceberg table equal to a replay of every raw file

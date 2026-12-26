@@ -56,9 +56,13 @@ def raw_path(root: str, fetched_at: datetime) -> str:
 
 
 def save(body: bytes, root: str, fetched_at: datetime) -> str:
+    """Write a new file. Mode "x" never overwrites: a second fetch in the same second takes the next one."""
     path = raw_path(root, fetched_at)
-    with fsspec.open(path, "wb", auto_mkdir=True) as f:
-        f.write(body)
+    try:
+        with fsspec.open(path, "xb", auto_mkdir=True) as f:
+            f.write(body)
+    except FileExistsError:
+        return save(body, root, fetched_at + timedelta(seconds=1))
     return path
 
 
