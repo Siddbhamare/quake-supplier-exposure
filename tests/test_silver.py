@@ -13,6 +13,7 @@ EPOCH = datetime(1970, 1, 1, tzinfo=UTC)
 
 @pytest.fixture
 def table(tmp_path, monkeypatch):
+    monkeypatch.setenv("SILVER_CATALOG", "local")  # never the real table, even if the AWS variables are set
     monkeypatch.setenv("WAREHOUSE", str(tmp_path / "warehouse"))
     return open_table()
 
@@ -70,47 +71,49 @@ def test_loading_the_same_file_twice_changes_nothing(table, raw):
 
 
 def test_revised_event_replaces_the_old_row(table, raw):
-    load([raw([event("a", 20), event("b", 21)])], table)
-    load([raw([event("a", 20, magnitude=5.6, updated=5), event("b", 21)], day=26)], table)
+    first = raw([event("a", 20), event("b", 21)])
+    load([first], table)
+    second = raw([event("a", 20, magnitude=5.6, updated=5), event("b", 21)], day=26)
+    # b keeps its first ingest time. If it moved, the 26-hour check would miss a feed that has frozen.
+    assert load([first, second], table) == {"files": 2, "changed": 1, "dropped": 0, "rows": 2}
     assert magnitudes(table) == {"a": 5.6, "b": 5.0}
 
 
 def test_older_revision_arriving_late_is_ignored(table, raw):
-    load([raw([event("a", 20, magnitude=5.6, updated=5)], day=26)], table)
-    load([raw([event("a", 20, magnitude=5.0, updated=1)], day=25)], table)
+    newer = raw([event("a", 20, magnitude=5.6, updated=5)], day=25)
+    older = raw([event("a", 20, magnitude=5.0, updated=1)], day=26)
+    load([newer, older], table)
     assert magnitudes(table) == {"a": 5.6}
 
 
 def test_event_withdrawn_by_usgs_leaves_silver(table, raw):
-    load([raw([event("a", 20), event("gone", 21), event("c", 22)])], table)
-    load([raw([event("a", 20), event("c", 22)], day=26)], table)
+    first = raw([event("a", 20), event("gone", 21), event("c", 22)])
+    load([first], table)
+    second = raw([event("a", 20), event("c", 22)], day=26)
+    assert load([first, second], table) == {"files": 2, "changed": 0, "dropped": 1, "rows": 2}
     assert set(magnitudes(table)) == {"a", "c"}
 
 
 def test_events_that_only_aged_out_of_the_feed_stay(table, raw):
-    load([raw([event("last_week", 14), event("a", 20)])], table)
-    load([raw([event("a", 20), event("b", 24)], day=26)], table)
+    load(
+        [raw([event("last_week", 14), event("a", 20)]), raw([event("a", 20), event("b", 24)], day=26)], table
+    )
     assert set(magnitudes(table)) == {"last_week", "a", "b"}
 
 
-def test_replaying_an_old_file_adds_rows_but_never_drops_any(table, raw):
-    old = raw([event("a", 18), event("c", 22)], day=23)
-    load([raw([event("posted_late", 20), event("c", 22), event("d", 24)], day=26)], table)
-    load([old], table)
-    assert set(magnitudes(table)) == {"a", "posted_late", "c", "d"}
-
-
-def test_replaying_everything_equals_loading_day_by_day(table, raw, tmp_path):
-    raw([event("a", 18), event("gone", 20), event("c", 22)], day=23)
-    raw([event("c", 22, magnitude=5.2, updated=30), event("d", 23)], day=24)
-    raw([event("a", 18), event("c", 22, magnitude=5.2, updated=30), event("d", 23)], day=25)
+def test_a_run_a_day_gives_the_same_table_as_a_rebuild(table, raw, tmp_path):
+    raw([event("a", 9), event("gone", 10), event("b", 11)], day=11)
+    raw([event("a", 9), event("b", 11, magnitude=5.2, updated=20)], day=12)
+    raw([event("c", 18), event("d", 19)], day=20)  # too late to notice that `gone` is missing
     files = raw_files(str(tmp_path / "raw"))
-    assert [f[-22:] for f in files] == [f"2026-12-{d}/060000.json" for d in (23, 24, 25)]
-    for path in files:
-        load([path], table)
+    assert [f[-22:] for f in files] == [f"2026-12-{d}/060000.json" for d in (11, 12, 20)]
+    for days in (1, 2, 3, 3):
+        load(files[:days], table)
     day_by_day = read_rows(table)
-    assert set(day_by_day) == {"a", "c", "d"}
+    assert magnitudes(table) == {"a": 5.0, "b": 5.2, "c": 5.0, "d": 5.0}
 
     table.delete()
     load(files, table)
     assert read_rows(table) == day_by_day
+    load(files[:1], table)
+    assert set(magnitudes(table)) == {"a", "gone", "b"}

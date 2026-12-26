@@ -34,6 +34,15 @@ def test_tasks_run_in_order(dag):
     }
 
 
+def test_each_task_runs_its_make_target(dag):
+    assert {t.task_id: t.python_callable() for t in dag.tasks} == {
+        "fetch": "make fetch",
+        "load_silver": "make silver",
+        "dbt_build": "make dbt-local",
+        "data_checks": "make data-checks",
+    }
+
+
 def test_retries_and_schedule(dag):
     assert {t.task_id: t.retries for t in dag.tasks} == {
         "fetch": 2,

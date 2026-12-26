@@ -16,8 +16,8 @@ AS_OF = "select max(ingested_at_utc) as as_of_utc from gold.dim_earthquakes"
 
 QUAKES = f"""
     select
-        event_id, event_time_utc as time_utc, magnitude, depth_km, latitude, longitude, place,
-        event_url as url, exposure_radius_km as radius_km,
+        event_id, event_time_utc as time_utc, magnitude, depth_km, latitude, longitude,
+        coalesce(place, 'Unnamed location') as place, event_url as url, exposure_radius_km as radius_km,
         (select count(*) from gold.fct_site_quake_exposure as f where f.event_id = q.event_id)
             as sites_exposed
     from gold.dim_earthquakes as q
@@ -84,7 +84,7 @@ def kpis(quakes: list[dict], sites: list[dict]) -> dict:
 
 
 def dbt_summary(target: Path) -> dict:
-    """What `dbt build` reported. `dbt docs generate` overwrites this file, so export runs before it."""
+    """What `dbt build` reported."""
     report = json.loads((target / "run_results.json").read_text())
     kinds = [(r["unique_id"].split(".")[0], r["status"]) for r in report["results"]]
     tests = [status for kind, status in kinds if kind in ("test", "unit_test")]

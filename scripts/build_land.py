@@ -13,7 +13,7 @@ import sys
 from itertools import pairwise
 from pathlib import Path
 
-TOLERANCE = 3  # hundredths of a degree, about 3 km at the equator: finer than one pixel at full zoom
+TOLERANCE = 3  # hundredths of a degree, about 3 km at the equator: 2 to 3 pixels at full zoom
 SOUTH, NORTH = -70.0, 84.0  # Mercator runs to infinity at the poles
 
 

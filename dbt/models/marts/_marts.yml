@@ -7,9 +7,10 @@ models:
       - name: event_time_utc
         data_tests: [not_null]
       - name: magnitude
+        description: As USGS gives it. Its M4.5+ feed rounds to one decimal, so 4.45 is in.
         data_tests:
           - not_null
-          - between: {arguments: {min_value: 4.5, max_value: 10}}
+          - between: {arguments: {min_value: 4.45, max_value: 10}}
       - name: latitude
         data_tests:
           - not_null
@@ -73,15 +74,17 @@ unit_tests:
       - input: ref('stg_earthquakes')
         rows:
           - {event_id: a, magnitude: 5.4}
-          - {event_id: b, magnitude: 5.5}
-          - {event_id: c, magnitude: 6.4}
-          - {event_id: d, magnitude: 6.5}
+          - {event_id: b, magnitude: 5.45}
+          - {event_id: c, magnitude: 5.5}
+          - {event_id: d, magnitude: 6.4}
+          - {event_id: e, magnitude: 6.5}
     expect:
       rows:
         - {event_id: a, exposure_radius_km: 100}
         - {event_id: b, exposure_radius_km: 300}
         - {event_id: c, exposure_radius_km: 300}
-        - {event_id: d, exposure_radius_km: 600}
+        - {event_id: d, exposure_radius_km: 300}
+        - {event_id: e, exposure_radius_km: 600}
 
   - name: only_sites_inside_the_radius_are_exposed
     description: >

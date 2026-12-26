@@ -24,7 +24,7 @@ def aws(monkeypatch):
     """A fake AWS on localhost with one bucket, `lake`. Returns its S3 client.
 
     PyArrow talks to S3 from C++. It ignores moto's mock_aws() and AWS_ENDPOINT_URL, so without its own
-    endpoint setting it would reach the real S3.
+    endpoint setting it would reach the real S3. Without a region it would ask the real S3 for one.
     """
     logging.getLogger("werkzeug").setLevel(logging.ERROR)
     server = ThreadedMotoServer(ip_address="127.0.0.1", port=0)
@@ -37,7 +37,8 @@ def aws(monkeypatch):
         "AWS_DEFAULT_REGION": "us-east-1",
     }.items():
         monkeypatch.setenv(name, value)
-    monkeypatch.setattr("silver.catalog.load_catalog", partial(load_catalog, **{"s3.endpoint": url}))
+    fake_s3 = {"s3.endpoint": url, "s3.region": "us-east-1"}
+    monkeypatch.setattr("silver.catalog.load_catalog", partial(load_catalog, **fake_s3))
     s3 = boto3.client("s3")
     s3.create_bucket(Bucket="lake")
     yield s3

@@ -9,8 +9,8 @@
   --edge: rgba(11, 11, 11, 0.1);
   --land: #ececec;
   --plant: #257de0;
-  --quake: #f47230;
-  --supplier: #00b894;
+  --quake: #d9540f;
+  --supplier: #00886d;
   --bar: #257de0;
   --bar-open: #84b9f3;
 }
@@ -90,6 +90,8 @@ button.text { height: auto; padding: 0; background: none; border: 0; text-align:
 .dot.exposed .mark { stroke-width: 12px; }
 .dot.on .mark { stroke-width: 14px; }
 .quake .mark { stroke: var(--quake); }
+/* A tinted ring, so that quakes and suppliers differ by more than colour. */
+.quake .ring { stroke: color-mix(in srgb, var(--quake) 45%, var(--surface)); }
 .supplier .mark { stroke: var(--supplier); }
 .plant .mark { stroke: var(--plant); }
 .link { stroke: var(--ink); stroke-width: 1.5px; vector-effect: non-scaling-stroke; }

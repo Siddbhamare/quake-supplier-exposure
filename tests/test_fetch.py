@@ -8,7 +8,7 @@ from threading import Thread
 import pytest
 import requests
 
-from ingest.fetch import BadFeedError, backfill_params, check_complete, get, raw_path, save
+from ingest.fetch import BadFeedError, backfill_params, check_complete, get, main, raw_path, save
 
 
 @pytest.fixture
@@ -71,6 +71,15 @@ def test_empty_feed_is_an_error():
 def test_feed_shorter_than_it_announces_is_an_error():
     with pytest.raises(BadFeedError, match="announces 94 events but lists 40"):
         check_complete(feed(announced=94, listed=40))
+
+
+def test_the_command_saves_nothing_from_a_short_feed(tmp_path, monkeypatch):
+    monkeypatch.setenv("RAW_ROOT", str(tmp_path))
+    monkeypatch.setattr("sys.argv", ["fetch"])
+    monkeypatch.setattr("ingest.fetch.get", lambda url: feed(announced=94, listed=40))
+    with pytest.raises(BadFeedError):
+        main()
+    assert list(tmp_path.iterdir()) == []
 
 
 def test_raw_file_is_byte_identical_and_partitioned_by_day(tmp_path):
