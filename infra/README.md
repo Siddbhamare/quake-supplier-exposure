@@ -1,6 +1,6 @@
 # AWS version
 
-**Status: written and tested offline, never deployed.** CI checks the Terraform files. The tests run the Lambda handler and the Iceberg load against a fake AWS on localhost, and check that the dbt models are valid Athena SQL. The IAM policies follow the AWS documentation, but no real run has proved them complete, so expect to adjust a permission on the first deploy.
+**Status: written and tested offline, never deployed.** CI checks the Terraform files. The tests run the Lambda handler and the Iceberg load against a fake AWS on localhost, and check that the dbt models parse as Athena SQL. The IAM policies follow the AWS documentation, but no real run has proved them complete, so expect to adjust a permission on the first deploy.
 
 ## What it creates and what it costs
 
@@ -16,7 +16,7 @@ List prices for us-east-1, read on 25 December 2026. The monthly cost assumes on
 | CloudWatch log group: 14 days | Function logs | under $0.01 | [$0.50 per GB](https://aws.amazon.com/cloudwatch/pricing/) |
 | Four IAM roles | One per component | $0 | |
 
-`./teardown.sh` deletes all of them and then lists anything that still carries the project tag.
+`./teardown.sh` deletes all of them, then lists tagged resources that are left. The schedule and the IAM roles never appear in that list, so check Terraform's own output for them.
 
 ## Before the first deploy
 
@@ -35,16 +35,19 @@ terraform -chdir=infra apply plan.out
 
 ## Load silver and build gold
 
-The daily schedule only runs the fetch. The other two steps start from a laptop, each with its own role (`terraform output role_arns`).
+The daily schedule only runs the fetch. The other two steps start from a laptop, each with its own role. Make one AWS profile per role, with its `role_arn` from `terraform -chdir=infra output role_arns` and your own profile as `source_profile`.
 
 ```bash
-export AWS_REGION=us-east-1 BUCKET=$(terraform -chdir=infra output -raw bucket)
+export AWS_REGION=us-east-1 AWS_DEFAULT_REGION=us-east-1   # dbt reads the first, boto3 the second
+export BUCKET=$(terraform -chdir=infra output -raw bucket)
 
-# with the loader role
+# As the loader. PyArrow cannot use a role profile, so hand it the role's short-lived keys.
+eval "$(aws configure export-credentials --profile quake-loader --format env)"
 RAW_ROOT=s3://$BUCKET/raw SILVER_CATALOG=glue ICEBERG_WAREHOUSE=s3://$BUCKET/warehouse make silver
 
-# with the transformer role
+# As the transformer. The unit tests stay on DuckDB: Athena refuses the timestamp(6) columns they create.
+eval "$(aws configure export-credentials --profile quake-transformer --format env)"
 ATHENA_WORKGROUP=$(terraform -chdir=infra output -raw workgroup) \
 ATHENA_RESULTS=s3://$BUCKET/athena-results/ ATHENA_GOLD=s3://$BUCKET/gold/ \
-  uv run dbt build --target athena --project-dir dbt --profiles-dir dbt
+  uv run dbt build --target athena --project-dir dbt --profiles-dir dbt --exclude-resource-type unit_test
 ```

@@ -1,25 +1,37 @@
-"""The whole pipeline on a committed USGS snapshot, against a calculation that shares no code with it."""
+"""The whole pipeline on three saved USGS files, against a calculation that shares no code with it."""
 
 import csv
 import json
 import math
 import os
 import subprocess
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
 
 REPO = Path(__file__).parent.parent
 RAW = REPO / "tests" / "fixtures" / "raw"
+
+
+def features(path: str) -> list[dict]:
+    return json.loads((RAW / "usgs" / path).read_text())["features"]
+
+
+# The live feed of 25 December
+FEED = features("dt=2026-12-25/224152.json")
 FETCHED_AT = datetime(2026, 12, 25, 22, 41, 52, tzinfo=UTC)
-FEED = json.loads((RAW / "usgs" / "dt=2026-12-25" / "224152.json").read_text())["features"]
+# Two older answers of the event API, filed as if fetched the day after.
+# 3 and 4 June: an M4.45 and an M4.48, which USGS counts as M4.5.
+# 28 to 30 November: two quakes near one supplier on one day (SUP-011), and an M6.8 near a plant only.
+OLDER = features("dt=2026-06-05/060000.json") + features("dt=2026-12-01/060000.json")
 
 
 @pytest.fixture(scope="module")
 def dashboard(tmp_path_factory) -> dict:
     out = tmp_path_factory.mktemp("pipeline")
     env = os.environ | {
+        "SILVER_CATALOG": "local",
         "RAW_ROOT": str(RAW),
         "WAREHOUSE": str(out / "warehouse"),
         "DUCKDB_PATH": str(out / "quake.duckdb"),
@@ -39,64 +51,112 @@ def seed(name: str) -> list[dict]:
         return list(csv.DictReader(f))
 
 
-def chord_km(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
+SITES = {s.get("supplier_id") or s["plant_id"]: s for s in seed("plants") + seed("suppliers")}
+SPEND = {s["supplier_id"]: int(s["annual_spend_usd_synthetic"]) for s in seed("suppliers")}
+
+
+def happened_at(quake: dict) -> datetime:
+    return datetime.fromtimestamp(quake["properties"]["time"] / 1000, tz=UTC)
+
+
+def radius_km(quake: dict) -> int:
+    magnitude = quake["properties"]["mag"]
+    return 600 if magnitude >= 6.5 else 300 if magnitude >= 5.5 else 100
+
+
+def chord_km(quake: dict, site: dict) -> float:
     """Distance from the straight line through the earth, not the haversine formula used in dbt."""
 
     def on_sphere(lat, lon):
-        lat, lon = math.radians(lat), math.radians(lon)
+        lat, lon = math.radians(float(lat)), math.radians(float(lon))
         return math.cos(lat) * math.cos(lon), math.cos(lat) * math.sin(lon), math.sin(lat)
 
-    return 2 * 6371.0088 * math.asin(math.dist(on_sphere(lat1, lon1), on_sphere(lat2, lon2)) / 2)
+    lon, lat, _ = quake["geometry"]["coordinates"]
+    chord = math.dist(on_sphere(lat, lon), on_sphere(site["latitude"], site["longitude"]))
+    return 2 * 6371.0088 * math.asin(chord / 2)
 
 
-def expected_exposure() -> dict[str, dict]:
-    """Every site with at least one quake in range, straight from the raw feed and the two CSV files."""
-    sites = {s.get("supplier_id") or s["plant_id"]: s for s in seed("plants") + seed("suppliers")}
-    hits: dict[str, dict] = {}
-    for site_id, site in sites.items():
-        for quake in FEED:
-            magnitude, (lon, lat, _) = quake["properties"]["mag"], quake["geometry"]["coordinates"]
-            radius = 600 if magnitude >= 6.5 else 300 if magnitude >= 5.5 else 100
-            km = chord_km(lat, lon, float(site["latitude"]), float(site["longitude"]))
-            if km <= radius:
-                hit = hits.setdefault(site_id, {"count": 0, "magnitude": 0, "km": math.inf})
-                hit["count"] += 1
-                hit["magnitude"] = max(hit["magnitude"], magnitude)
-                hit["km"] = min(hit["km"], km)
-    return hits
+def exposure(quakes: list[dict]) -> dict[str, list[tuple[float, float]]]:
+    """Distance and magnitude of every quake in range, for each site that has one."""
+    hits = {
+        site_id: [(km, q["properties"]["mag"]) for q in quakes if (km := chord_km(q, site)) <= radius_km(q)]
+        for site_id, site in SITES.items()
+    }
+    return {site_id: found for site_id, found in hits.items() if found}
 
 
 def test_exposed_sites_match_the_independent_calculation(dashboard):
-    expected = expected_exposure()
+    expected = exposure(FEED)
     actual = {s["site_id"]: s for s in dashboard["sites"] if s["exposed"]}
     assert actual.keys() == expected.keys() == {"SUP-034"}
-    for site_id, hit in expected.items():
-        assert actual[site_id]["quake_count"] == hit["count"]
-        assert actual[site_id]["max_magnitude"] == hit["magnitude"]
-        assert actual[site_id]["min_distance_km"] == pytest.approx(hit["km"], abs=0.06)
+    for site_id, hits in expected.items():
+        assert actual[site_id]["quake_count"] == len(hits)
+        assert actual[site_id]["max_magnitude"] == max(magnitude for _, magnitude in hits)
+        assert actual[site_id]["min_distance_km"] == pytest.approx(min(hits)[0], abs=0.06)
 
 
-def test_headline_numbers(dashboard):
-    suppliers = seed("suppliers")
-    spend = {s["supplier_id"]: int(s["annual_spend_usd_synthetic"]) for s in suppliers}
+def test_headline_numbers_cover_the_past_7_days_only(dashboard):
     assert dashboard["kpis"] == {
         "quakes": len(FEED),
         "plants_exposed": 0,
         "plants_total": 10,
         "suppliers_exposed": 1,
         "suppliers_total": 48,
-        "spend_exposed_usd_synthetic": spend["SUP-034"],
-        "spend_total_usd_synthetic": sum(spend.values()),
+        "spend_exposed_usd_synthetic": SPEND["SUP-034"],
+        "spend_total_usd_synthetic": sum(SPEND.values()),
     }
     assert dashboard["as_of_utc"] == FETCHED_AT.strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
-def test_weekly_history_counts_every_quake_and_marks_the_running_week(dashboard):
-    weeks = dashboard["weekly"]
-    assert [w["week_start"] for w in weeks] == ["2026-12-14", "2026-12-21"]
-    assert [w["in_progress"] for w in weeks] == [False, True]
-    assert sum(w["quakes"] for w in weeks) == len(FEED)
-    assert sum(w["spend_exposed_usd_synthetic"] for w in weeks) == 4_700_000
+def test_every_quake_on_the_page_matches_the_raw_feed(dashboard):
+    expected = {
+        quake["id"]: {
+            "event_id": quake["id"],
+            "time_utc": happened_at(quake).replace(tzinfo=None).isoformat() + "Z",
+            "magnitude": quake["properties"]["mag"],
+            "depth_km": quake["geometry"]["coordinates"][2],
+            "latitude": quake["geometry"]["coordinates"][1],
+            "longitude": quake["geometry"]["coordinates"][0],
+            "place": quake["properties"]["place"],
+            "url": quake["properties"]["url"],
+            "radius_km": radius_km(quake),
+            "sites_exposed": len(exposure([quake])),
+        }
+        for quake in FEED
+    }
+    assert {quake["event_id"]: quake for quake in dashboard["quakes"]} == expected
+
+
+def test_every_site_on_the_page_matches_the_csv_files(dashboard):
+    assert {s["site_id"] for s in dashboard["sites"]} == SITES.keys()
+    for site in dashboard["sites"]:
+        row = SITES[site["site_id"]]
+        assert (site["name"], site["city"], site["country"]) == (row["name"], row["city"], row["country"])
+        assert (site["latitude"], site["longitude"]) == (float(row["latitude"]), float(row["longitude"]))
+        assert site["spend_usd_synthetic"] == SPEND.get(site["site_id"])
+
+
+def test_weekly_history_matches_the_independent_calculation(dashboard):
+    weeks: dict[str, list[dict]] = {}
+    for quake in OLDER + FEED:
+        day = happened_at(quake).date()
+        weeks.setdefault((day - timedelta(days=day.weekday())).isoformat(), []).append(quake)
+    expected = []
+    for monday, quakes in sorted(weeks.items()):
+        suppliers = exposure(quakes).keys() & SPEND.keys()
+        expected.append(
+            {
+                "week_start": monday,
+                "quakes": len(quakes),
+                "suppliers_exposed": len(suppliers),
+                "spend_exposed_usd_synthetic": sum(SPEND[s] for s in suppliers),
+                "in_progress": monday == "2026-12-21",
+            }
+        )
+    assert dashboard["weekly"] == expected
+    exposed = {week["week_start"]: week["spend_exposed_usd_synthetic"] for week in expected}
+    assert exposed["2026-11-23"] == SPEND["SUP-011"]  # once, although two quakes were near
+    assert exposed["2026-11-30"] == 0  # a plant has no spend
 
 
 def test_every_dbt_test_passed(dashboard):

@@ -16,6 +16,7 @@ const count = (n, noun) => `${n === 0 ? "no" : whole(n)} ${noun}${n === 1 ? "" :
 const utc = (iso) => new Date(iso.length > 10 ? `${iso.slice(0, 19)}Z` : iso);
 const day = (iso) => utc(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
 const moment = (iso) => `${day(iso)}, ${iso.slice(11, 16)} UTC`;
+const depthOf = (quake) => (quake.depth_km === null ? "unknown" : `${Math.round(quake.depth_km)} km`);
 
 // Text from the feed only ever enters the page as text nodes, never as HTML.
 function el(tag, attributes = {}, ...children) {
@@ -118,7 +119,7 @@ function drawMap({ quakes, sites }, land) {
       ...quake,
       kind: "quake",
       title: `M${quake.magnitude.toFixed(1)}`,
-      lines: [quake.place, `${moment(quake.time_utc)}, ${Math.round(quake.depth_km)} km deep`, `${quake.radius_km} km radius, ${count(quake.sites_exposed, "site")} inside`],
+      lines: [quake.place, `${moment(quake.time_utc)}, depth ${depthOf(quake)}`, `${quake.radius_km} km radius, ${count(quake.sites_exposed, "site")} inside`],
     })),
     ...sites.toSorted((a, b) => drawOrder(a) - drawOrder(b)).map((site) => ({
       ...site,
@@ -250,7 +251,7 @@ function drawMap({ quakes, sites }, land) {
     ["Magnitude", (q) => q.magnitude.toFixed(1), true],
     ["Place", eventLink],
     ["Time (UTC)", (q) => moment(q.time_utc).replace(" UTC", ""), true],
-    ["Depth", (q) => `${Math.round(q.depth_km)} km`, true],
+    ["Depth", depthOf, true],
     ["Radius", (q) => `${q.radius_km} km`, true],
     ["Sites inside", (q) => whole(q.sites_exposed), true],
   ], quakes);
@@ -347,7 +348,7 @@ function drawWeekly(weekly) {
 // ---------------------------------------------------------------- the run
 
 function drawRun({ pipeline: run, as_of_utc: asOf }) {
-  const commit = run.git_sha === "local" ? "an uncommitted copy" : el("a", { href: `${REPO}/commit/${run.git_sha}` }, `commit ${run.git_sha}`);
+  const commit = run.git_sha === "local" ? "a local copy" : el("a", { href: `${REPO}/commit/${run.git_sha}` }, `commit ${run.git_sha}`);
   const steps = [
     ["Fetch", [`USGS feed saved as received: ${Math.round(run.raw_bytes_latest / 1024)} KB at ${moment(asOf)}. ${count(run.raw_files, "raw file")} kept.`]],
     ["Silver", [`${whole(run.silver_rows)} events in an Apache Iceberg table, one row per event, latest revision wins.`]],

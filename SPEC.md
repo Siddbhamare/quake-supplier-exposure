@@ -7,7 +7,7 @@ Which plants and tier-1 suppliers were within an exposure radius of an M4.5+ ear
 | Source | Use | Link |
 |---|---|---|
 | USGS real-time feed `4.5_week.geojson` | Daily load. Every fetch is a full snapshot of the past 7 days | https://earthquake.usgs.gov/earthquakes/feed/v1.0/geojson.php |
-| USGS FDSN event API | One-time backfill, so weekly trends have history on day one | https://earthquake.usgs.gov/fdsnws/event/1/ |
+| USGS FDSN event API | Backfill of 10 weeks, for the first run and after a break of more than 7 days | https://earthquake.usgs.gov/fdsnws/event/1/ |
 | `dbt/seeds/plants.csv`, `dbt/seeds/suppliers.csv` | Fictional manufacturer. Real city coordinates, invented names, invented spend | this repo |
 
 Credit line: "Earthquake data courtesy of the U.S. Geological Survey". USGS data is in the public domain.
@@ -18,6 +18,8 @@ Credit line: "Earthquake data courtesy of the U.S. Geological Survey". USGS data
 | 4.5 up to, not including, 5.5 | 100 km | `within_100km` |
 | 5.5 up to, not including, 6.5 | 300 km | `within_300km` |
 | 6.5 and above | 600 km | `within_600km` |
+
+Magnitudes count as USGS shows them, rounded to one decimal. Its M4.5+ feed therefore starts at 4.45, and 5.45 gets the 300 km radius.
 
 Distance is great-circle (haversine) with earth radius 6371.0088 km, from the epicentre to the site. Depth, soil and building strength are ignored.
 
@@ -70,9 +72,9 @@ Two additions to the original plan: `dim_earthquakes` (without it nobody can cou
 
 ## Behaviour that tests must prove
 1. Epoch milliseconds become UTC datetimes; coordinates are read as lon, lat, depth.
-2. Loading the same raw file twice changes nothing.
+2. Loading the same raw files again changes nothing, and gives the same table as a rebuild from nothing.
 3. A revised event replaces the old row; an older revision arriving late does not.
-4. An event USGS withdraws, renumbers or downgrades below M4.5 leaves silver on the next load.
+4. An event USGS withdraws, renumbers or downgrades below M4.5 leaves silver on the next load that covers its date.
 5. HTTP 500 is retried three times, then the run fails. A feed with zero events, or with fewer events than its own header announces, fails too. None of them touches existing data.
 6. Haversine is within 1% of the WGS84 geodesic (computed with GeographicLib 2.1) for three city pairs: Tokyo-Osaka 393.2 km, New York-London 5,585.2 km, Suva-Apia 1,151.1 km across the date line.
 7. Magnitude band edges: 5.4 vs 5.5 and 6.4 vs 6.5 get different radii.

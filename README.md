@@ -9,7 +9,7 @@ When a strong earthquake hits, a purchasing team wants to know within the day wh
 
 > **The company is invented.** Its 10 plants, 48 suppliers and all spend are synthetic, and every spend column says so in its name. The earthquakes are real.
 
-[![The dashboard: a headline figure, four totals, and a world map of quakes, plants and suppliers](docs/dashboard.png)](https://siddbhamare.github.io/quake-supplier-exposure/)
+[![The dashboard: the exposed spend, three totals, and a world map of quakes, plants and suppliers](docs/dashboard.png)](https://siddbhamare.github.io/quake-supplier-exposure/)
 
 ## How it works
 
@@ -28,7 +28,7 @@ flowchart LR
 
 On a laptop the same steps run from `make`, or as an Airflow 3 DAG: `fetch >> load_silver >> dbt_build >> data_checks`.
 
-The AWS version is written in Terraform and tested against a local fake of AWS. **It has not been deployed.**
+The AWS version is written in Terraform. The Lambda function and the Iceberg load are tested against a local fake of AWS, and CI validates the Terraform files. **It has not been deployed.**
 
 ```mermaid
 flowchart LR
@@ -41,7 +41,7 @@ flowchart LR
 ## Four things that would have made the answer wrong
 
 - **Counting spend twice.** A supplier near three quakes appears three times in the join. In the week of 2 November 2026, summing over the join gives $54.5M. The right answer is $29.9M, because each supplier counts once a week.
-- **Events that disappear.** USGS deletes events, merges them under a new id, or revises them below M4.5. They then vanish from the feed without a message. The load compares each snapshot with the table and drops rows that USGS no longer lists.
+- **Events that disappear.** USGS deletes events, merges them under a new id, or revises them below M4.5. They then vanish from the feed without a message. The load compares each snapshot with the table and drops the rows from the same days that USGS no longer lists.
 - **A short answer that looks fine.** A feed cut off halfway would look like dozens of deletions. The fetch compares the event count in the feed's own header with the events listed, and saves nothing if they differ.
 - **Quakes that are not quakes.** The feed also carries landslides and explosions. An [M4.9 landslide in Taiwan](https://earthquake.usgs.gov/earthquakes/eventpage/us6000qu4q) in July 2025 was 79 km from the Taichung plant and would have marked it as exposed.
 
@@ -52,28 +52,30 @@ You need [uv](https://docs.astral.sh/uv/) and `make`, on macOS or Linux. No acco
 ```bash
 git clone https://github.com/Siddbhamare/quake-supplier-exposure && cd quake-supplier-exposure
 make setup
-make backfill    # once: the past 10 weeks, for the weekly chart
-make run-local   # fetch, silver, dbt, checks, export
+make backfill    # the past 10 weeks, for the weekly chart
+make run-local   # fetch, silver, dbt, checks, export, docs
 make serve       # http://localhost:8000
 ```
 
-`make dag` runs the same pipeline once through Airflow, and `make airflow` starts Airflow with its web page. Airflow gets a virtualenv of its own, because its constraints file rules out dbt-core.
+Run `make backfill` again after a break of more than 7 days, because the daily feed does not go back further.
+
+`make dag` runs the steps from fetch to data checks once through Airflow, and `make export` then updates the page. `make airflow` starts Airflow with its web page. Airflow gets a virtualenv of its own, because its constraints file rules out dbt-core.
 
 ## Tests
 
-`make check` runs everything below, and so does CI on every push.
+`make check` runs everything below, and so does CI on every pull request and every push to `main`.
 
 | What | How many | Examples |
 |---|---|---|
-| pytest | 42 | Loading a file twice changes nothing. An older revision that arrives late is ignored. HTTP 500 is retried three times. |
+| pytest | 46 | A run a day gives the same table as a rebuild from nothing. An older revision that arrives late is ignored. HTTP 500 is retried three times. |
 | dbt data tests | 38 | Keys are unique, coordinates are in range, a supplier appears once per week |
 | dbt unit tests | 4 | Magnitude 5.4 and 5.5 get different radii |
 
 Three tests carry most of the weight:
 
-- The whole pipeline runs on a saved USGS file and must match a calculation in plain Python that shares no code with it. That calculation even uses a different distance formula.
+- The whole pipeline runs on three saved USGS files, and every number it publishes must match a calculation in plain Python that shares no code with it. That calculation even uses a different distance formula.
 - The distance macro must be within 1% of reference distances for three city pairs, one of them across the date line.
-- The compiled dbt models must also be valid Athena SQL, although they are built on DuckDB.
+- The compiled dbt models must also parse as Athena SQL, although they are built on DuckDB.
 
 ## How it fails
 
@@ -86,7 +88,7 @@ Three tests carry most of the weight:
 | The page does not draw | The daily job loads it in a browser first, and does not publish it. |
 | Runs stop altogether | The page itself says that its data is old after 48 hours. |
 
-In each case the previous page stays online. A forced failure looks like this:
+In each case the previous page stays online. A forced failure ends like this:
 
 ```console
 $ WAREHOUSE=/tmp/empty make data-checks
@@ -94,7 +96,7 @@ DataCheckError: silver.earthquakes has 0 rows
 make: *** [data-checks] Error 1
 ```
 
-Log lines are JSON and share one `run_id` per run, so one search finds the whole story.
+The pipeline logs one JSON object per line, and all steps of a run share one `run_id`. dbt prints plain text in between.
 
 ## Choices and what they cost
 
@@ -118,6 +120,7 @@ Log lines are JSON and share one `run_id` per run, so one search finds the whole
 - The rule ignores depth, soil and building strength. A deep quake shakes the surface less than a shallow one of the same size, and the rule treats them alike.
 - Distances are to the epicentre, a single point. A large quake breaks along a fault that can be hundreds of kilometres long.
 - Distances assume a round earth, which is off by up to about 0.5%.
+- The daily feed covers 7 days. What USGS changes later only arrives with the next `make backfill`, so older weeks in the chart can be slightly out of date. The 7-day answer is not affected.
 - Every run replays all raw files. That is simple and always repeatable, and fine for years at about 64 KB a day.
 
 ## Data and licences

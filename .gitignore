@@ -17,6 +17,7 @@ site/dbt/
 infra/build/
 .terraform/
 *.tfstate*
+plan.out
 .astro/
 airflow_home/
 .DS_Store

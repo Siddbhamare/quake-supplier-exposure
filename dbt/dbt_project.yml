@@ -15,6 +15,7 @@ models:
 
 seeds:
   quake_exposure:
+    +table_type: iceberg # else Athena keeps them with the query results, which S3 deletes after 7 days
     plants:
       +column_types: {latitude: double, longitude: double}
     suppliers:

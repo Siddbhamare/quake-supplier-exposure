@@ -39,10 +39,13 @@ jobs:
             git worktree add --orphan -b data _data
           fi
 
-      - name: Fetch, or backfill 10 weeks on the first run
-        run: if [ -d "$RAW_ROOT" ]; then make fetch; else make backfill; fi
+      # The feed only goes back 7 days, so the first run, or one after a long break, needs more.
+      - name: Fetch, or backfill 10 weeks
+        run: |
+          newest=$(ls "$RAW_ROOT/usgs" 2>/dev/null | tail -1)
+          if [[ "$newest" > "dt=$(date -u -d '7 days ago' +%F)" ]]; then make fetch; else make backfill; fi
 
-      # Before anything else can fail: the feed only goes back 7 days.
+      # Before anything else can fail, because tomorrow's feed no longer has all of it.
       - name: Save the raw file
         working-directory: _data
         run: |
@@ -52,6 +55,7 @@ jobs:
           git commit -q -m "raw: $(date -u +%FT%TZ)"
           git push origin data
 
+      - run: make test # a broken commit must not reach the page
       - run: make silver
       - run: make dbt-local
       - run: make data-checks

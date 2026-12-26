@@ -1,4 +1,4 @@
-"""The dbt models are built on DuckDB, so check that they are also valid Athena SQL. Needs no AWS access."""
+"""The dbt models are built on DuckDB, so check that they also parse as Athena SQL. Needs no AWS access."""
 
 import re
 

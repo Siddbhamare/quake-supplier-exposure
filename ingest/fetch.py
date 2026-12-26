@@ -66,7 +66,8 @@ def backfill_params(weeks: int, today: date) -> dict:
     """Start on a Monday so the first week in the history is a whole one."""
     monday = today - timedelta(days=today.weekday())
     start = monday - timedelta(weeks=weeks)
-    return {"format": "geojson", "minmagnitude": 4.5, "starttime": start.isoformat()}
+    # The M4.5+ feed goes by magnitude rounded to one decimal, so it starts at 4.45
+    return {"format": "geojson", "minmagnitude": 4.45, "starttime": start.isoformat()}
 
 
 def main() -> None:

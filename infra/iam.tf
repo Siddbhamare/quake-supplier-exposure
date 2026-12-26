@@ -72,8 +72,14 @@ resource "aws_iam_role" "component" {
   for_each = local.trusted
   name     = "${local.name}-${each.key}"
   assume_role_policy = jsonencode({
-    Version   = "2012-10-17"
-    Statement = [{ Effect = "Allow", Action = "sts:AssumeRole", Principal = each.value }]
+    Version = "2012-10-17"
+    Statement = [{
+      Effect    = "Allow"
+      Action    = "sts:AssumeRole"
+      Principal = each.value
+      # A service may only act for this account. People do not send this key, hence IfExists.
+      Condition = { StringEqualsIfExists = { "aws:SourceAccount" = data.aws_caller_identity.me.account_id } }
+    }]
   })
 }
 
