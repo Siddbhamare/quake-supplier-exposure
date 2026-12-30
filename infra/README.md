@@ -22,7 +22,7 @@ List prices for us-east-1, read on 25 December 2026, and for AWS Budgets on 29 D
 ## Before the first deploy
 
 1. Turn on MFA, and use IAM Identity Center or a named profile. No keys go into this repository.
-2. Say who gets the budget mail: `export TF_VAR_alert_email=you@example.com`. Terraform asks for it otherwise, also when it deletes everything. Budgets update a few times a day, so they are a late warning and not a hard limit. For a limit, add a $25 budget with an IAM deny action by hand.
+2. Say who gets the budget mail: `export TF_VAR_alert_email=you@example.com`. Terraform asks for it otherwise, also when it deletes everything. Budgets update a few times a day, so they are a late warning and not a hard limit. If AWS should block new spending by itself, add a second budget by hand, for example $25, with an action that takes away the right to create resources.
 3. Check the account's Lambda concurrency limit. AWS keeps 100 units unreserved, so an account with a limit of 100 or less rejects the reservation of 1. Ask for a higher limit in Service Quotas.
 
 ## Deploy
@@ -59,8 +59,8 @@ ATHENA_RESULTS=s3://$BUCKET/athena-results/ ATHENA_GOLD=s3://$BUCKET/gold/ \
 
 ## What it really costs
 
-Not measured yet. After a week of daily runs:
+Not measured yet. The day after the first deploy:
 
-1. In Billing and Cost Management, activate the cost allocation tag `project`. It works from the next day on.
-2. In Cost Explorer, filter on that tag and group by service.
+1. In Billing and Cost Management, activate the cost allocation tag `project`. It only counts from then on.
+2. After a week of daily runs, filter Cost Explorer on that tag and group by service.
 3. Write the figure and its dates here and in the main README.

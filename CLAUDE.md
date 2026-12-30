@@ -24,7 +24,7 @@ ingest/ (fetch + parse), silver/ (PyIceberg writes), dbt/ (models, seeds, tests)
 ## Data facts Claude cannot see
 - USGS times are epoch milliseconds UTC. GeoJSON coordinates are [longitude, latitude, depth_km].
 - USGS revises events: dedupe on event_id keeping the latest `updated`. It also withdraws them.
-- fct_quake_nearest_site is incremental. After any change to it, tests/test_incremental.py must still show the same tables as a rebuild.
+- fct_quake_site_distance is incremental. After any change to it, tests/test_incremental.py must still show the same tables as a rebuild.
 - Supplier spend is synthetic. Column names must say `_synthetic`. Never present it as real.
 - Exposure radii (100/300/600 km by magnitude band) are a project assumption; say so in docs.
 
@@ -46,5 +46,5 @@ ingest/ (fetch + parse), silver/ (PyIceberg writes), dbt/ (models, seeds, tests)
 ## Definition of done (every milestone)
 - make check passes and you show the output
 - New code has tests; no skipped tests without a written reason
-- No secrets (run: git diff | grep -Ei "aws_secret|AKIA|password" returns nothing but the fake key `testing` in tests/test_aws.py)
+- No secrets (run: git diff | grep -Ei "aws_secret|AKIA|password" returns nothing but the fake key `testing` in tests/conftest.py)
 - PLAN.md updated with what changed and what is next

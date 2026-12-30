@@ -5,7 +5,7 @@
 
 **[Live dashboard](https://siddbhamare.github.io/quake-supplier-exposure/)** · [dbt docs and lineage](https://siddbhamare.github.io/quake-supplier-exposure/dbt/index.html) · [Spec](SPEC.md)
 
-When a strong earthquake hits, a purchasing team wants to know within the day which of its plants and tier-1 suppliers were close to it, and how much spend sits with them. This pipeline answers that question every day. It loads the public USGS earthquake feed, keeps one clean row per event in an Apache Iceberg table, compares new quakes with a supplier list in dbt, and publishes the answer as a page. The table goes back to 2006 and holds 155,618 earthquakes.
+When a strong earthquake hits, a purchasing team wants to know within the day which of its plants and tier-1 suppliers were close to it, and how much spend sits with them. This pipeline answers that question every day. It loads the public USGS earthquake feed, keeps one clean row per event in an Apache Iceberg table, compares new quakes with a supplier list in dbt, and publishes the answer as a page. The table goes back to 2006 and holds more than 155,000 earthquakes.
 
 > **The company is invented.** Its 10 plants, 48 suppliers and all spend are synthetic, and every spend column says so in its name. The earthquakes are real.
 
@@ -16,7 +16,7 @@ When a strong earthquake hits, a purchasing team wants to know within the day wh
   </picture>
 </a>
 
-A second project, [quake-analyst-mcp](https://github.com/Siddbhamare/quake-analyst-mcp), lets Claude query a frozen copy of these tables in SQL.
+A second project, [quake-analyst-mcp](https://github.com/Siddbhamare/quake-analyst-mcp), lets Claude query ten weeks of these tables in SQL, frozen on 25 December 2026.
 
 ## How it works
 
@@ -56,43 +56,46 @@ flowchart LR
 - **A short answer that looks fine.** A feed cut off halfway would look like dozens of deletions. The fetch compares the event count in the feed's own header with the events listed, and saves nothing if they differ.
 - **Quakes that are not quakes.** The feed also carries eruptions, landslides and explosions: 82 events since 2006, five of them North Korean nuclear tests. An [M4.9 landslide in Taiwan](https://earthquake.usgs.gov/earthquakes/eventpage/us6000qu4q) in July 2025 was 79 km from the Taichung plant and would have marked it as exposed.
 
-## Comparing only what changed
+## Calculating only what changed
 
-To find the exposed sites, every quake is compared with every site. That is the one step that grows with both, so [its dbt model](dbt/models/marts/fct_quake_nearest_site.sql) is incremental: a run only takes the quakes that are new or that USGS revised. On most days that is about 20 of the 155,618.
+To find the exposed sites, every quake is compared with every site. That is the one step that grows with both, so [its dbt model](dbt/models/marts/fct_quake_site_distance.sql) is incremental. A run only takes quakes that are new or that USGS has moved, and keeps the distances that matter: to every site inside the radius, and always to the nearest one. The first two ordinary days brought 23 and 17 new or revised quakes. The Monday between them, when the job reads ten weeks again, brought 59.
 
 | Sites | All quakes since 2006 | 20 quakes |
 |---|---|---|
-| 58, as here | 0.3 s | 0.002 s |
-| 1,000 | 4.7 s | 0.002 s |
-| 10,000 | 50 s | 0.002 s |
+| 58, as here | 0.2 s | 0.006 s |
+| 1,000 | 3.4 s | 0.01 s |
+| 10,000 | 73 s | 0.03 s |
 
-This is the query alone, measured with DuckDB on an Apple M3 Pro laptop, with random places for the 1,000 and 10,000 sites. With 58 sites it saves a fraction of a second. It starts to pay with a thousand.
+Measured with [time_distances.py](scripts/time_distances.py) on an Apple M3 Pro laptop, with random places for the extra sites. With 58 sites it saves a fraction of a second. It starts to pay with a thousand.
 
-The price is a table that can be wrong without any error: a revised quake could keep its old distance, and a withdrawn one could stay. So a quake is compared again when USGS revises it, and all of them are when a site, the radius rule or the distance formula changes. Withdrawn quakes are deleted in the same run. Every day a dbt test checks that the table holds exactly the current quakes. And [a pytest](tests/test_incremental.py) runs the pipeline day by day and once from nothing, and compares the tables.
+The price is a table that can be wrong without any error. The first version only looked for new load times. To test it, a review planted a rounding error in the loading code and then fixed it. The load times stayed the same, so 1,544 of 1,605 distances stayed wrong, with every test green.
+
+Now each quake has a key made of everything its distances depend on: its place, its radius, the site lists and the formula. When the key changes, the quake is compared again. On every run a dbt test also calculates all stored distances once more. And [a pytest](tests/test_incremental.py) runs the pipeline day by day and once from nothing, and compares the tables.
 
 ## Run it locally
 
-No accounts and no keys. The shortest way only needs Docker. It runs the pipeline on today's USGS data and serves the page on http://localhost:8000.
+No accounts and no keys. The shortest way only needs Docker:
 
 ```bash
 git clone https://github.com/Siddbhamare/quake-supplier-exposure && cd quake-supplier-exposure
-docker compose up
+docker compose run --rm pipeline make history   # every quake since 2006: once, about a minute
+docker compose up                               # then open http://localhost:8000
 ```
 
-`docker compose run --rm pipeline make history` adds every quake since 2006. It takes a minute, and once is enough.
+Without the second line, the page starts with the past 7 days.
 
 Without Docker you need [uv](https://docs.astral.sh/uv/) and `make`, on macOS or Linux:
 
 ```bash
 make setup
-make history     # every quake since 2006: once, 107 MB
+make history     # every quake since 2006: once, about 110 MB
 make run-local   # fetch, silver, dbt, checks, export, docs
 make serve       # http://localhost:8000
 ```
 
 `make run-local` only reads the 7-day feed. Run `make backfill` once a week, and after a break of more than 7 days: it reads the past 10 weeks again.
 
-`make dag` runs the steps from fetch to data checks once through Airflow, and `make export` then updates the page. `make airflow` starts Airflow with its web page. Airflow gets a virtualenv of its own, because its constraints file rules out dbt-core.
+`make dag` runs the steps from fetch to data checks once through Airflow, and `make export` then updates the page. `make airflow` starts Airflow with its web page. Airflow gets a virtualenv of its own, because Airflow and dbt need different versions of the same packages.
 
 ## Tests
 
@@ -101,13 +104,13 @@ make serve       # http://localhost:8000
 | What | How many | Examples |
 |---|---|---|
 | pytest | 51 | An older revision that arrives late is ignored. HTTP 500 is retried three times. Data from a missed run stops the next steps. |
-| dbt data tests | 47 | Keys are unique, coordinates are in range, a supplier appears once per week |
+| dbt data tests | 49 | Keys are unique, coordinates are in range, a supplier appears once per week |
 | dbt unit tests | 6 | Magnitude 5.4 and 5.5 get different radii |
 
 Four tests carry most of the weight:
 
-- The whole pipeline runs on three saved USGS files, and every number it publishes must match a calculation in plain Python that shares no code with it. That calculation even uses a different distance formula.
-- A run a day, comparing only what changed, must end with the same tables as a rebuild from nothing.
+- The whole pipeline runs on three saved USGS files, and every number about quakes, sites and weeks must match a calculation in plain Python that shares no code with it. That calculation even uses a different distance formula.
+- A run a day, calculating only what changed, must end with the same tables as a rebuild from nothing.
 - The distance macro must be within 1% of reference distances for three city pairs, one of them across the date line.
 - The compiled dbt models must also parse as Athena SQL, although they are built on DuckDB.
 
@@ -115,7 +118,7 @@ Four tests carry most of the weight:
 
 | Problem | What happens |
 |---|---|
-| USGS answers HTTP 500 or times out | Three retries, then the run stops. Nothing is saved. |
+| USGS answers HTTP 500 or does not answer | Three retries, then the run stops and does not save that answer. On Mondays the daily job goes on with the 7-day feed. |
 | The feed is empty or shorter than it says | The run stops. Nothing is saved. |
 | A dbt test fails | The run stops before publishing. |
 | The table is empty, or nothing new for 26 hours | `dbt source freshness` stops the run. |
@@ -127,6 +130,7 @@ In each case the previous page stays online. A forced failure ends like this:
 ```console
 $ WAREHOUSE=/tmp/empty make data-checks
 1 of 1 ERROR STALE freshness of silver.earthquakes ............................. [ERROR STALE in 0.02s]
+...
 make: *** [data-checks] Error 1
 ```
 
@@ -137,8 +141,8 @@ The pipeline logs one JSON object per line, and all steps of a run share one `ru
 | Choice | Instead of | Why, and the price |
 |---|---|---|
 | Iceberg for silver | Plain Parquet files | Updates and deletes in one atomic commit, plus history. It needs a catalog. |
-| PyIceberg | Glue with Spark | 155,618 rows do not need a cluster. It would not suit billions. |
-| One incremental model | All of them | A table that is rebuilt cannot drift. The others take a fraction of a second. |
+| PyIceberg | Glue with Spark | 155,000 rows do not need a cluster. It would not suit billions. |
+| One incremental model | All of them | Every incremental table needs a guard of its own. The others are small enough to rebuild on every run. |
 | Athena | Redshift Serverless | No cost when idle. Slower for many users at once. |
 | Local Airflow | Managed Airflow (MWAA) | No environment to pay for around the clock. It only runs while the laptop does. |
 | GitHub Actions for the demo | A server | Free for public repos. The start time is not guaranteed. |
@@ -155,9 +159,10 @@ The pipeline logs one JSON object per line, and all steps of a run share one `ru
 - The rule ignores depth, soil and building strength. A deep quake shakes the surface less than a shallow one of the same size, and the rule treats them alike.
 - Distances are to the epicentre, a single point. A large quake breaks along a fault that can be hundreds of kilometres long.
 - Distances assume a round earth, which is off by up to about 0.5%.
-- USGS adds many quakes late. In a random sample of 120, 27 were first published more than 7 days after they happened, and the slowest took four weeks. The 7-day feed never lists those. So the daily job reads the past 10 weeks again every Monday. The newest weeks in the chart still start too low.
+- USGS adds many quakes late. In random samples, about one in four was first published more than 7 days after it happened. The slowest took nine weeks. The 7-day feed never lists those. So the daily job reads the past 10 weeks again every Monday. The newest weeks in the chart still start too low.
 - The history uses today's sites. It shows how often they would have been exposed since 2006, and nothing about a real company.
-- Every run replays all raw files, 107 MB with the history. That is simple and always repeatable. It takes 5 seconds on a laptop, and about 1.5 MB is added each week.
+- The history is loaded once. Changes that USGS makes to quakes older than ten weeks are not picked up.
+- Every run replays all raw files, about 110 MB with the history. That is simple and always repeatable. It takes 5 seconds on a laptop, and about 1.5 MB is added each week.
 
 ## Data and licences
 
