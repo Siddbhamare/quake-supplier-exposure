@@ -7,7 +7,7 @@ Which plants and tier-1 suppliers were within an exposure radius of an M4.5+ ear
 | Source | Use | Link |
 |---|---|---|
 | USGS real-time feed `4.5_week.geojson` | Daily load. Every fetch is a full snapshot of the past 7 days | https://earthquake.usgs.gov/earthquakes/feed/v1.0/geojson.php |
-| USGS FDSN event API | Backfill of 10 weeks: for the first run, after a break of more than 7 days, and every Monday for quakes that USGS added late | https://earthquake.usgs.gov/fdsnws/event/1/ |
+| USGS FDSN event API | Backfill of 10 weeks: for the first run, after a break of more than 7 days, and every Monday for quakes that USGS added late. Once, by hand: every year since 2006, one request each, because USGS refuses more than 20,000 events at once | https://earthquake.usgs.gov/fdsnws/event/1/ |
 | `dbt/seeds/plants.csv`, `dbt/seeds/suppliers.csv` | Fictional manufacturer. Real city coordinates, invented names, invented spend | this repo |
 
 Credit line: "Earthquake data courtesy of the U.S. Geological Survey". USGS data is in the public domain.
@@ -51,13 +51,16 @@ A supplier counts as exposed when its own site is inside a radius. Its full annu
 | Model | Grain | Columns |
 |---|---|---|
 | `dim_earthquakes` | event | event_id, event_time_utc, week_start, magnitude, mag_type, depth_km, latitude, longitude, place, status, event_url, exposure_radius_km, ingested_at_utc |
+| `fct_quake_nearest_site` | event | event_id, nearest_site_id, nearest_site_km, sites_exposed, ingested_at_utc, comparison_version |
 | `fct_site_quake_exposure` | event x site, only pairs inside the radius | event_id, site_id, site_type, distance_km, magnitude, exposure_band, event_time_utc |
 | `mart_weekly_supplier_exposure` | ISO week x supplier, only exposed suppliers | week_start, supplier_id, plant_id, max_magnitude, min_distance_km, spend_exposed_usd_synthetic |
 | `mart_last_7_days_exposure` | site, only exposed sites | site_id, site_type, quake_count, max_magnitude, min_distance_km, nearest_event_id, spend_exposed_usd_synthetic |
 
 `mart_last_7_days_exposure` answers the business question. "Past 7 days" ends at the newest `ingested_at_utc` in silver, not at the clock time of the query, so the same data always gives the same answer.
 
-Two additions to the original plan: `dim_earthquakes` (without it nobody can count quakes that hit nothing) and `mart_last_7_days_exposure` (a Monday-based weekly mart cannot answer a rolling 7-day question).
+`fct_quake_nearest_site` is the only incremental model, because comparing every quake with every site is the only step that grows with both. A row is computed again when its `ingested_at_utc` or its `comparison_version` changes. The first moves with every USGS revision. The second is a fingerprint of the two site lists, the distance formula and the radius rule. Rows of withdrawn quakes are deleted in the same run.
+
+Three additions to the original plan: `fct_quake_nearest_site`, `dim_earthquakes` (without it nobody can count quakes that hit nothing) and `mart_last_7_days_exposure` (a Monday-based weekly mart cannot answer a rolling 7-day question).
 
 **Published file** `site/data/dashboard.json`, the only thing the dashboard reads:
 
@@ -65,10 +68,15 @@ Two additions to the original plan: `dim_earthquakes` (without it nobody can cou
 |---|---|
 | `as_of_utc`, `window_days` | end and length of the window |
 | `kpis` | quakes, plants_exposed, plants_total, suppliers_exposed, suppliers_total, spend_exposed_usd_synthetic, spend_total_usd_synthetic |
+| `closest_quake` | the quake of the window nearest to any site: event_id, time_utc, magnitude, place, url, radius_km, site_id, distance_km |
+| `last_exposure` | the newest quake with a site inside its radius, same keys, or null |
+| `history` | first_week, weeks, quiet_weeks: whole weeks only, and how many of them had no exposed site |
 | `quakes[]` | event_id, time_utc, magnitude, depth_km, latitude, longitude, place, url, radius_km, sites_exposed |
 | `sites[]` | site_id, site_type, name, city, country, latitude, longitude, plant_id, spend_usd_synthetic, exposed, quake_count, max_magnitude, min_distance_km, nearest_event_id |
-| `weekly[]` | week_start, quakes, suppliers_exposed, spend_exposed_usd_synthetic, in_progress |
-| `pipeline` | built_at_utc, run_id, git_sha, silver_rows, raw_files, raw_bytes_latest, dbt {tests_passed, tests_total, models_built, elapsed_s} |
+| `weekly[]` | the past 52 weeks: week_start, quakes, suppliers_exposed, spend_exposed_usd_synthetic, in_progress |
+| `pipeline` | built_at_utc, run_id, git_sha, silver_rows, raw_files, raw_bytes_latest, dbt {tests_passed, tests_total, models_built, quakes_compared, elapsed_s} |
+
+When no site is exposed, the page leads with `closest_quake`, `last_exposure` and `history` instead of a spend of $0.
 
 ## Behaviour that tests must prove
 1. Epoch milliseconds become UTC datetimes; coordinates are read as lon, lat, depth.
@@ -79,15 +87,16 @@ Two additions to the original plan: `dim_earthquakes` (without it nobody can cou
 6. Haversine is within 1% of the WGS84 geodesic (computed with GeographicLib 2.1) for three city pairs: Tokyo-Osaka 393.2 km, New York-London 5,585.2 km, Suva-Apia 1,151.1 km across the date line.
 7. Magnitude band edges: 5.4 vs 5.5 and 6.4 vs 6.5 get different radii.
 8. A supplier hit by several quakes in one week is counted once.
-9. Data older than 26 hours, or an empty silver table, fails the run.
+9. Data older than 26 hours, or an empty silver table, fails the run (`dbt source freshness`).
+10. Runs that only compare new and revised quakes end with the same gold tables as a rebuild from nothing. That holds when USGS revises, withdraws or adds a quake late, and when a site moves.
 
 Pass threshold: every test green in CI.
 
 ## Where it runs
 | Path | Bronze | Catalog | Warehouse | Orchestrator |
 |---|---|---|---|---|
-| Local | folder | SQLite | DuckDB | Airflow 3.4 or `make run-local` |
-| Public demo | `data` branch | SQLite, rebuilt each run | DuckDB | GitHub Actions, daily |
+| Local | folder | SQLite | DuckDB | Airflow 3.4, `make run-local` or `docker compose up` |
+| Public demo | `data` branch | SQLite, rebuilt each run | DuckDB, kept in the Actions cache | GitHub Actions, daily |
 | AWS (written, not deployed) | S3, written by Lambda | Glue | Athena | EventBridge for the fetch, then by hand |
 
 ## Out of scope

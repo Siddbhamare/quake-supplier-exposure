@@ -16,14 +16,15 @@ Purpose: Answer "Which plants and tier-1 suppliers were near an M4.5+ earthquake
 - Docs: Airflow https://airflow.apache.org/docs/ | dbt https://docs.getdbt.com | PyIceberg https://py.iceberg.apache.org/ | USGS feed https://earthquake.usgs.gov/earthquakes/feed/v1.0/geojson.php | Athena limits https://docs.aws.amazon.com/athena/latest/ug/workgroups-setting-control-limits-cloudwatch.html
 
 ## Layout
-ingest/ (fetch + parse), silver/ (PyIceberg writes), dbt/ (models, seeds, tests), dags/ (Airflow), checks/ (data checks), publish/ (gold -> JSON for the site), site/ (static dashboard), infra/ (Terraform for AWS), tests/, docs/
+ingest/ (fetch + parse), silver/ (PyIceberg writes), dbt/ (models, seeds, tests), dags/ (Airflow), publish/ (gold -> JSON for the site), site/ (static dashboard), infra/ (Terraform for AWS), tests/, docs/
 
 ## Commands
-- make setup | make test (pytest) | make lint (ruff) | make dbt-local (dbt build --target local) | make check (lint + test, including dbt build on the committed fixture + DAG tests) | make run-local (end-to-end on live USGS data, local files)
+- make setup | make test (pytest) | make lint (ruff) | make dbt-local (dbt build --target local) | make check (lint + test, including dbt build on the committed fixture + DAG tests) | make run-local (end-to-end on live USGS data, local files) | make history (every quake since 2006, once) | docker compose up (run-local and the page, in a container)
 
 ## Data facts Claude cannot see
 - USGS times are epoch milliseconds UTC. GeoJSON coordinates are [longitude, latitude, depth_km].
-- USGS revises events: dedupe on event_id keeping the latest `updated`.
+- USGS revises events: dedupe on event_id keeping the latest `updated`. It also withdraws them.
+- fct_quake_nearest_site is incremental. After any change to it, tests/test_incremental.py must still show the same tables as a rebuild.
 - Supplier spend is synthetic. Column names must say `_synthetic`. Never present it as real.
 - Exposure radii (100/300/600 km by magnitude band) are a project assumption; say so in docs.
 
