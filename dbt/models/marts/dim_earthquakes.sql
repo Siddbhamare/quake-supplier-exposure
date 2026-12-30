@@ -11,5 +11,6 @@ select
     status,
     event_url,
     {{ exposure_radius_km('magnitude') }} as exposure_radius_km,
-    ingested_at_utc
+    ingested_at_utc,
+    {{ comparison_key() }} as comparison_key
 from {{ ref('stg_earthquakes') }}

@@ -1,7 +1,7 @@
 # Run everything from the repo root. RAW_ROOT, WAREHOUSE, DUCKDB_PATH and SITE_DATA move the outputs.
 .DEFAULT_GOAL := help
 .NOTPARALLEL: # the steps of a run depend on each other, whatever MAKEFLAGS says
-.PHONY: help setup lint test test-dag check fetch backfill silver dbt-local data-checks export docs run-local \
+.PHONY: help setup lint test test-dag check fetch backfill history silver dbt-local data-checks export docs run-local \
 	serve dag airflow lambda
 
 # One id in the log lines of every step. GitHub Actions and Airflow set their own.
@@ -38,14 +38,17 @@ fetch: ## save the live USGS 7-day feed to data/raw
 backfill: ## save the past 10 weeks: the first time, once a week, and after a break of more than 7 days
 	uv run python -m ingest.fetch --backfill-weeks 10
 
+history: ## save every quake since 2006, one request a year: only once, about 110 MB
+	uv run python -m ingest.fetch --history-from 2006
+
 silver: ## make the Iceberg table equal to a replay of every raw file
 	uv run python -m silver.load
 
 dbt-local: ## dbt build on DuckDB
 	SILVER_METADATA=$$(uv run python -m silver.catalog) uv run dbt build $(DBT)
 
-data-checks: ## fail on 0 rows or data older than 26 hours
-	uv run python -m checks.data_checks
+data-checks: ## fail on 0 rows or data older than 26 hours (dbt source freshness)
+	SILVER_METADATA=$$(uv run python -m silver.catalog) uv run dbt source freshness $(DBT)
 
 export: ## gold tables to site/data/dashboard.json
 	uv run python -m publish.export

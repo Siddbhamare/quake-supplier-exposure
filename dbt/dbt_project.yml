@@ -4,6 +4,7 @@ profile: quake_exposure
 
 flags:
   send_anonymous_usage_stats: false
+  maximum_seed_size_mib: 0 # no limit. Above it, dbt would not notice a change in a list of sites.
 
 models:
   quake_exposure:

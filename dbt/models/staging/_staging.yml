@@ -7,10 +7,21 @@ sources:
         config:
           # DuckDB reads the Iceberg metadata file directly. dbt-athena ignores this and uses the Glue table.
           external_location: "iceberg_scan('{{ env_var('SILVER_METADATA', '') }}')"
+          # A row's load time only moves when USGS adds or revises the event, so this also catches a feed that
+          # still answers but has stopped updating. An empty table counts as stale.
+          loaded_at_field: ingested_at_utc
+          freshness:
+            error_after: {count: 26, period: hour} # one daily run plus two hours of slack
 
 models:
   - name: stg_earthquakes
     description: silver.earthquakes, unchanged, as the single entry point for the gold models.
     columns:
       - name: event_id
+        data_tests: [unique, not_null]
+
+  - name: stg_sites
+    description: Plants and suppliers in one list, for everything that needs a distance.
+    columns:
+      - name: site_id
         data_tests: [unique, not_null]

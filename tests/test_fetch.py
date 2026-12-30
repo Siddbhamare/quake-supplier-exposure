@@ -8,7 +8,7 @@ from threading import Thread
 import pytest
 import requests
 
-from ingest.fetch import BadFeedError, backfill_params, check_complete, get, main, raw_path, save
+from ingest.fetch import BadFeedError, backfill_params, check_complete, get, main, raw_path, save, year_params
 from silver.load import raw_files
 
 
@@ -77,7 +77,7 @@ def test_feed_shorter_than_it_announces_is_an_error():
 def test_the_command_saves_nothing_from_a_short_feed(tmp_path, monkeypatch):
     monkeypatch.setenv("RAW_ROOT", str(tmp_path))
     monkeypatch.setattr("sys.argv", ["fetch"])
-    monkeypatch.setattr("ingest.fetch.get", lambda url: feed(announced=94, listed=40))
+    monkeypatch.setattr("ingest.fetch.get", lambda url, params: feed(announced=94, listed=40))
     with pytest.raises(BadFeedError):
         main()
     assert list(tmp_path.iterdir()) == []
@@ -103,3 +103,31 @@ def test_two_fetches_in_the_same_second_keep_both_files(tmp_path):
 def test_backfill_starts_on_a_monday():
     # 2026-12-25 is a Friday, so its week began on Monday 2026-12-21; ten weeks earlier is 2026-10-12
     assert backfill_params(10, date(2026, 12, 25))["starttime"] == "2026-10-12"
+
+
+def test_history_asks_for_one_year_at_a_time():
+    # USGS refuses a request for more than 20,000 events. The busiest year since 2006 is 2011, with 9,586.
+    # Each file starts a day early. One that begins at New Year is empty until the year's first quake, and
+    # a withdrawn quake would stay if it lay between the last of one file and the first of the next.
+    assert year_params(2011) == {
+        "format": "geojson",
+        "minmagnitude": 4.45,
+        "starttime": "2010-12-31",
+        "endtime": "2012-01-01",
+    }
+
+
+def test_the_history_command_saves_a_file_for_every_year(tmp_path, monkeypatch):
+    asked = []
+
+    def answer(url, params):
+        asked.append(params["starttime"])
+        return feed(announced=3, listed=3)
+
+    this_year = datetime.now(UTC).year
+    monkeypatch.setenv("RAW_ROOT", str(tmp_path))
+    monkeypatch.setattr("sys.argv", ["fetch", "--history-from", str(this_year - 2)])
+    monkeypatch.setattr("ingest.fetch.get", answer)
+    main()
+    assert asked == [f"{year - 1}-12-31" for year in (this_year - 2, this_year - 1, this_year)]
+    assert len(raw_files(str(tmp_path))) == 3

@@ -1,0 +1,16 @@
+# Only what the pipeline needs, so that no secret or local file can end up in the image.
+*
+!pyproject.toml
+!uv.lock
+!Makefile
+!ingest
+!silver
+!dbt
+!publish
+!site
+dbt/target
+dbt/logs
+site/data
+site/dbt
+**/__pycache__
+**/.*

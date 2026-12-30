@@ -12,4 +12,16 @@ Before recording: run `make run-local`, `make serve` and `make airflow`, and log
 | 1:40 | `infra/main.tf`: the 100 MB limit, then `teardown.sh` | "The AWS version is in Terraform. It has a scan limit per query and one command to delete everything. It is not deployed yet." |
 | 1:50 | The limitations section in the README | "Next: use the USGS shaking maps instead of a radius, so depth and soil count too." |
 
+In a quiet week no site is exposed. Then point at the closest quake instead at 1:20, follow its USGS link, and say how rare a quiet week is.
+
 If the AWS version is deployed by then, show the weekly mart in the Athena console at 1:20 and read out the "Data scanned" figure.
+
+## The 10-second clip
+
+For the top of the README and for LinkedIn. Record the live page at 1280 x 800 without sound (on a Mac: Cmd+Shift+5), as MP4 under 10 MB.
+
+| Second | On screen |
+|---|---|
+| 0 to 2 | The headline and the large number, not moving |
+| 2 to 7 | Scroll to the table "Exposed sites" and click a name: the map flies to the site and its quake. In a quiet week, zoom into the map with the + button instead |
+| 7 to 10 | Scroll to "The run behind this page" and stop |

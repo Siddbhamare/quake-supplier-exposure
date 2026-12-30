@@ -23,6 +23,30 @@ models:
         description: 100, 300 or 600 km by magnitude band. A project assumption, not a standard.
         data_tests:
           - accepted_values: {arguments: {values: [100, 300, 600], quote: false}}
+      - name: comparison_key
+        description: Changes when the quake has to be compared with the sites again. See the macro.
+        data_tests: [not_null] # with a null in it, "not in" would find nothing new, ever
+
+  - name: fct_quake_site_distance
+    description: >
+      The distances worth keeping: from every earthquake to each site inside its radius, and always to the nearest
+      one. Incremental: a run only compares quakes that are new or have moved, or all of them after a site has.
+    data_tests:
+      - unique_together: {arguments: {columns: [event_id, site_id]}}
+    columns:
+      - name: event_id
+        data_tests: [not_null]
+      - name: site_id
+        data_tests:
+          - not_null
+          - relationships: {arguments: {to: ref('stg_sites'), field: site_id}}
+      - name: distance_km
+        description: Great-circle distance. No two points on earth are more than 20,016 km apart.
+        data_tests:
+          - between: {arguments: {min_value: 0, max_value: 20016}}
+      - name: inside_radius
+        description: Whether the site is exposed. Decided before the distance is rounded.
+        data_tests: [not_null]
 
   - name: fct_site_quake_exposure
     description: One row per earthquake and site, only where the site is inside the radius.
@@ -70,6 +94,8 @@ models:
 unit_tests:
   - name: magnitude_band_edges_get_different_radii
     model: dim_earthquakes
+    overrides:
+      macros: {comparison_key: "'any'"} # the real one needs the project's files, which a unit test does not see
     given:
       - input: ref('stg_earthquakes')
         rows:
@@ -86,23 +112,65 @@ unit_tests:
         - {event_id: d, exposure_radius_km: 300}
         - {event_id: e, exposure_radius_km: 600}
 
-  - name: only_sites_inside_the_radius_are_exposed
+  - name: sites_inside_the_radius_and_always_the_nearest_one
     description: >
       One degree of longitude on the equator is 111.195 km, so 0.89 degrees is 99.0 km
       and 0.91 degrees is 101.2 km. Only the first is inside a 100 km radius.
-    model: fct_site_quake_exposure
+    model: fct_quake_site_distance
+    overrides:
+      macros: {is_incremental: false}
     given:
       - input: ref('dim_earthquakes')
         rows:
-          - {event_id: near, latitude: 0, longitude: 0.89, magnitude: 5.0, exposure_radius_km: 100}
-          - {event_id: far, latitude: 0, longitude: 0.91, magnitude: 5.0, exposure_radius_km: 100}
-      - input: ref('plants')
-        rows: [{plant_id: P1, latitude: 0, longitude: 0}]
-      - input: ref('suppliers')
-        rows: []
+          - {event_id: reaches_two, latitude: 0, longitude: 0, exposure_radius_km: 100, comparison_key: a}
+          - {event_id: reaches_none, latitude: 0, longitude: 10, exposure_radius_km: 100, comparison_key: b}
+      - input: ref('stg_sites')
+        rows:
+          - {site_id: P1, latitude: 0, longitude: -0.91}
+          - {site_id: S1, latitude: 0, longitude: 0.89}
+          - {site_id: S2, latitude: 0, longitude: 0.5}
     expect:
       rows:
-        - {event_id: near, site_id: P1, site_type: plant, distance_km: 99.0, exposure_band: within_100km}
+        - {event_id: reaches_two, site_id: S1, distance_km: 99.0, inside_radius: true, comparison_key: a}
+        - {event_id: reaches_two, site_id: S2, distance_km: 55.6, inside_radius: true, comparison_key: a}
+        - {event_id: reaches_none, site_id: S1, distance_km: 1013.0, inside_radius: false, comparison_key: b}
+
+  - name: only_quakes_with_a_new_key_are_compared
+    model: fct_quake_site_distance
+    overrides:
+      macros: {is_incremental: true}
+    given:
+      - input: ref('dim_earthquakes')
+        rows:
+          - {event_id: unchanged, latitude: 0, longitude: 0, exposure_radius_km: 100, comparison_key: same}
+          - {event_id: moved, latitude: 0, longitude: 1, exposure_radius_km: 100, comparison_key: after}
+          - {event_id: new, latitude: 0, longitude: 2, exposure_radius_km: 100, comparison_key: first}
+      - input: this
+        format: sql # with rows, dbt looks up the columns of the real table, which a first run does not have
+        rows: select 'same' as comparison_key union all select 'before'
+      - input: ref('stg_sites')
+        rows: [{site_id: P1, latitude: 0, longitude: 0}]
+    expect:
+      rows:
+        - {event_id: moved, distance_km: 111.2}
+        - {event_id: new, distance_km: 222.4}
+
+  - name: exposure_takes_magnitude_and_time_as_they_are_now
+    model: fct_site_quake_exposure
+    given:
+      - input: ref('fct_quake_site_distance')
+        rows:
+          - {event_id: q1, site_id: P1, distance_km: 99.0, inside_radius: true}
+          - {event_id: q1, site_id: S1, distance_km: 101.2, inside_radius: false}
+      - input: ref('dim_earthquakes')
+        rows: [{event_id: q1, magnitude: 5.1, exposure_radius_km: 100, event_time_utc: "2026-12-21 00:00:00"}]
+      - input: ref('stg_sites')
+        rows:
+          - {site_id: P1, site_type: plant}
+          - {site_id: S1, site_type: supplier}
+    expect:
+      rows:
+        - {event_id: q1, site_id: P1, site_type: plant, distance_km: 99.0, magnitude: 5.1, exposure_band: within_100km, event_time_utc: "2026-12-21 00:00:00"}
 
   - name: supplier_hit_twice_in_a_week_is_counted_once
     model: mart_weekly_supplier_exposure
@@ -133,9 +201,10 @@ unit_tests:
           - {event_id: in_a, site_id: S1, site_type: supplier, distance_km: 70, magnitude: 4.8, event_time_utc: "2026-12-18 06:00:01"}
           - {event_id: in_b, site_id: S1, site_type: supplier, distance_km: 60, magnitude: 4.5, event_time_utc: "2026-12-24 12:00:00"}
           - {event_id: in_b, site_id: P1, site_type: plant, distance_km: 30, magnitude: 4.5, event_time_utc: "2026-12-24 12:00:00"}
+          - {event_id: as_near, site_id: P1, site_type: plant, distance_km: 30, magnitude: 4.5, event_time_utc: "2026-12-24 13:00:00"}
       - input: ref('suppliers')
         rows: [{supplier_id: S1, annual_spend_usd_synthetic: 1000000}]
     expect:
       rows:
         - {site_id: S1, site_type: supplier, quake_count: 2, max_magnitude: 4.8, min_distance_km: 60, nearest_event_id: in_b, spend_exposed_usd_synthetic: 1000000}
-        - {site_id: P1, site_type: plant, quake_count: 1, max_magnitude: 4.5, min_distance_km: 30, nearest_event_id: in_b, spend_exposed_usd_synthetic: null}
+        - {site_id: P1, site_type: plant, quake_count: 2, max_magnitude: 4.5, min_distance_km: 30, nearest_event_id: as_near, spend_exposed_usd_synthetic: null}
