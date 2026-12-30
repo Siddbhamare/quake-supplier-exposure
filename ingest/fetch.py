@@ -66,28 +66,43 @@ def save(body: bytes, root: str, fetched_at: datetime) -> str:
     return path
 
 
+def since(start: date) -> dict:
+    # The M4.5+ feed goes by magnitude rounded to one decimal, so it starts at 4.45
+    return {"format": "geojson", "minmagnitude": 4.45, "starttime": start.isoformat()}
+
+
 def backfill_params(weeks: int, today: date) -> dict:
     """Start on a Monday so the first week in the history is a whole one."""
     monday = today - timedelta(days=today.weekday())
-    start = monday - timedelta(weeks=weeks)
-    # The M4.5+ feed goes by magnitude rounded to one decimal, so it starts at 4.45
-    return {"format": "geojson", "minmagnitude": 4.45, "starttime": start.isoformat()}
+    return since(monday - timedelta(weeks=weeks))
+
+
+def year_params(year: int) -> dict:
+    """USGS refuses more than 20,000 events at once. No year since 2006 has even half of that."""
+    return since(date(year, 1, 1)) | {"endtime": f"{year + 1}-01-01"}
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--backfill-weeks", type=int, help="use the FDSN API for this many past weeks")
+    parser.add_argument("--history-from", type=int, help="use the FDSN API for every year since this one")
     args = parser.parse_args()
 
-    fetched_at = datetime.now(UTC)
-    if args.backfill_weeks:
-        body = get(FDSN_URL, backfill_params(args.backfill_weeks, fetched_at.date()))
+    today = datetime.now(UTC).date()
+    if args.history_from:
+        wanted = [(FDSN_URL, year_params(year)) for year in range(args.history_from, today.year + 1)]
+    elif args.backfill_weeks:
+        wanted = [(FDSN_URL, backfill_params(args.backfill_weeks, today))]
     else:
-        body = get(FEED_URL)
-    events = check_complete(body)
-    path = save(body, raw_root(), fetched_at)
-    log("fetched", path=path, events=events, bytes=len(body))
-    print(path)
+        wanted = [(FEED_URL, None)]
+
+    for url, params in wanted:
+        fetched_at = datetime.now(UTC)
+        body = get(url, params)
+        events = check_complete(body)
+        path = save(body, raw_root(), fetched_at)
+        log("fetched", path=path, events=events, bytes=len(body))
+        print(path)
 
 
 if __name__ == "__main__":
