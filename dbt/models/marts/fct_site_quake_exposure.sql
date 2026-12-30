@@ -1,12 +1,5 @@
-with sites as (
-    select plant_id as site_id, 'plant' as site_type, latitude, longitude
-    from {{ ref('plants') }}
-    union all
-    select supplier_id as site_id, 'supplier' as site_type, latitude, longitude
-    from {{ ref('suppliers') }}
-),
-
-pairs as (
+-- Only quakes that reached a site are compared once more, so this is small enough to rebuild on every run.
+with pairs as (
     select
         quakes.event_id,
         sites.site_id,
@@ -16,7 +9,9 @@ pairs as (
         quakes.exposure_radius_km,
         quakes.event_time_utc
     from {{ ref('dim_earthquakes') }} as quakes
-    cross join sites
+    inner join {{ ref('fct_quake_nearest_site') }} as nearest
+        on quakes.event_id = nearest.event_id and nearest.sites_exposed > 0
+    cross join {{ ref('stg_sites') }} as sites
 )
 
 select

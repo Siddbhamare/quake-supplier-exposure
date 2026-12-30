@@ -2,6 +2,7 @@
 
 import re
 
+import boto3
 import pytest
 import sqlglot
 from dbt.cli.main import dbtRunner
@@ -15,7 +16,16 @@ def problems(sql: str) -> list[str]:
     return DUCKDB_ONLY.findall(sql)
 
 
-def test_compiled_models_and_tests_are_athena_sql(tmp_path, monkeypatch):
+def test_compiled_models_and_tests_are_athena_sql(aws, tmp_path, monkeypatch):
+    # The table exists already, so the incremental model compiles the way it does on an ordinary day.
+    glue = boto3.client("glue")
+    glue.create_database(DatabaseInput={"Name": "gold"})
+    table = {
+        "Name": "fct_quake_nearest_site",
+        "TableType": "EXTERNAL_TABLE",
+        "Parameters": {"table_type": "ICEBERG"},
+    }
+    glue.create_table(DatabaseName="gold", TableInput=table)
     monkeypatch.setenv("AWS_REGION", "us-east-1")
     monkeypatch.setenv("ATHENA_RESULTS", "s3://example/athena-results/")
     monkeypatch.setenv("ATHENA_GOLD", "s3://example/gold/")
@@ -26,6 +36,7 @@ def test_compiled_models_and_tests_are_athena_sql(tmp_path, monkeypatch):
     files = list((tmp_path / "compiled").rglob("*.sql"))
     assert len([f for f in files if "models" in f.parts and f.suffix == ".sql"]) >= 5
     assert {f.name: found for f in files if (found := problems(f.read_text()))} == {}
+    assert "not exists" in next(f for f in files if f.name == "fct_quake_nearest_site.sql").read_text()
 
 
 @pytest.mark.parametrize(
