@@ -43,6 +43,25 @@ SITES = """
     order by exposed desc, spend_usd_synthetic desc nulls last, sites.site_id
 """
 
+NEAREST = """
+    select
+        q.event_id, q.event_time_utc as time_utc, q.magnitude, coalesce(q.place, 'Unnamed location') as place,
+        q.event_url as url, q.exposure_radius_km as radius_km, n.nearest_site_id as site_id,
+        n.nearest_site_km as distance_km
+    from gold.fct_quake_nearest_site as n
+    inner join gold.dim_earthquakes as q on q.event_id = n.event_id
+"""
+
+# In a quiet week these two are the news: how close it came, and when it last happened.
+CLOSEST_QUAKE = f"""
+    {NEAREST}
+    where q.event_time_utc > ({AS_OF}) - interval 7 day
+    order by distance_km, time_utc
+    limit 1
+"""
+
+LAST_EXPOSURE = f"{NEAREST} where n.sites_exposed > 0 order by time_utc desc limit 1"
+
 WEEKLY = f"""
     with quakes as (
         select week_start, count(*) as quakes from gold.dim_earthquakes group by week_start
@@ -58,7 +77,23 @@ WEEKLY = f"""
         week_start = cast(date_trunc('week', ({AS_OF})) as date) as in_progress
     from quakes
     left join exposed using (week_start)
+    where week_start > date_trunc('week', ({AS_OF})) - interval 52 week
     order by week_start
+"""  # noqa: S608
+
+# Whole weeks only: the first one may have begun before the data does, and the last one is not over.
+HISTORY = f"""
+    with weeks as (
+        select q.week_start, sum(n.sites_exposed) as sites_exposed
+        from gold.dim_earthquakes as q
+        inner join gold.fct_quake_nearest_site as n on n.event_id = q.event_id
+        group by q.week_start
+    )
+    select
+        min(week_start) as first_week, count(*) as weeks, count_if(sites_exposed = 0) as quiet_weeks
+    from weeks
+    where week_start > (select min(week_start) from weeks)
+        and week_start < date_trunc('week', ({AS_OF}))
 """  # noqa: S608
 
 
@@ -88,10 +123,12 @@ def dbt_summary(target: Path) -> dict:
     report = json.loads((target / "run_results.json").read_text())
     kinds = [(r["unique_id"].split(".")[0], r["status"]) for r in report["results"]]
     tests = [status for kind, status in kinds if kind in ("test", "unit_test")]
+    compared = next(r for r in report["results"] if r["unique_id"].endswith(".fct_quake_nearest_site"))
     return {
         "tests_passed": tests.count("pass"),
         "tests_total": len(tests),
         "models_built": kinds.count(("model", "success")),
+        "quakes_compared": compared["adapter_response"]["rows_affected"],
         "elapsed_s": round(report["elapsed_time"], 1),
     }
 
@@ -109,6 +146,9 @@ def dashboard(con: duckdb.DuckDBPyConnection, target: Path, raw: str) -> dict:
         "as_of_utc": rows(con, AS_OF)[0]["as_of_utc"],
         "window_days": 7,
         "kpis": kpis(quakes, sites),
+        "closest_quake": rows(con, CLOSEST_QUAKE)[0],
+        "last_exposure": next(iter(rows(con, LAST_EXPOSURE)), None),
+        "history": rows(con, HISTORY)[0],
         "quakes": quakes,
         "sites": sites,
         "weekly": rows(con, WEEKLY),

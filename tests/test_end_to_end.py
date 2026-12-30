@@ -5,7 +5,7 @@ import json
 import math
 import os
 import subprocess
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
 import pytest
@@ -59,6 +59,11 @@ def happened_at(quake: dict) -> datetime:
     return datetime.fromtimestamp(quake["properties"]["time"] / 1000, tz=UTC)
 
 
+def monday(quake: dict) -> date:
+    day = happened_at(quake).date()
+    return day - timedelta(days=day.weekday())
+
+
 def radius_km(quake: dict) -> int:
     magnitude = quake["properties"]["mag"]
     return 600 if magnitude >= 6.5 else 300 if magnitude >= 5.5 else 100
@@ -108,6 +113,39 @@ def test_headline_numbers_cover_the_past_7_days_only(dashboard):
     assert dashboard["as_of_utc"] == FETCHED_AT.strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
+def nearest(quake: dict) -> dict:
+    """What the page says about a quake and the site nearest to it."""
+    km, site_id = min((chord_km(quake, site), site_id) for site_id, site in SITES.items())
+    return {
+        "event_id": quake["id"],
+        "time_utc": happened_at(quake).replace(tzinfo=None).isoformat() + "Z",
+        "magnitude": quake["properties"]["mag"],
+        "place": quake["properties"]["place"],
+        "url": quake["properties"]["url"],
+        "radius_km": radius_km(quake),
+        "site_id": site_id,
+        "distance_km": pytest.approx(km, abs=0.06),
+    }
+
+
+def test_the_closest_quake_and_the_last_exposure_match_the_independent_calculation(dashboard):
+    closest = min((nearest(quake) for quake in FEED), key=lambda n: n["distance_km"].expected)
+    assert dashboard["closest_quake"] == closest
+    last = max((quake for quake in OLDER + FEED if exposure([quake])), key=happened_at)
+    assert dashboard["last_exposure"] == nearest(last)
+
+
+def test_quiet_weeks_count_whole_weeks_only(dashboard):
+    # Five weeks have data. The first may have started before the data did, and the last is not over.
+    middle = [week["week_start"] for week in dashboard["weekly"]][1:-1]
+    exposed = {monday(quake).isoformat() for quake in OLDER + FEED if exposure([quake])}
+    assert dashboard["history"] == {
+        "first_week": middle[0],
+        "weeks": len(middle),
+        "quiet_weeks": len(set(middle) - exposed),
+    }
+
+
 def test_every_quake_on_the_page_matches_the_raw_feed(dashboard):
     expected = {
         quake["id"]: {
@@ -139,18 +177,17 @@ def test_every_site_on_the_page_matches_the_csv_files(dashboard):
 def test_weekly_history_matches_the_independent_calculation(dashboard):
     weeks: dict[str, list[dict]] = {}
     for quake in OLDER + FEED:
-        day = happened_at(quake).date()
-        weeks.setdefault((day - timedelta(days=day.weekday())).isoformat(), []).append(quake)
+        weeks.setdefault(monday(quake).isoformat(), []).append(quake)
     expected = []
-    for monday, quakes in sorted(weeks.items()):
+    for week_start, quakes in sorted(weeks.items()):
         suppliers = exposure(quakes).keys() & SPEND.keys()
         expected.append(
             {
-                "week_start": monday,
+                "week_start": week_start,
                 "quakes": len(quakes),
                 "suppliers_exposed": len(suppliers),
                 "spend_exposed_usd_synthetic": sum(SPEND[s] for s in suppliers),
-                "in_progress": monday == "2026-12-21",
+                "in_progress": week_start == "2026-12-21",
             }
         )
     assert dashboard["weekly"] == expected
@@ -171,3 +208,6 @@ def test_every_dbt_test_passed(dashboard):
     dbt = dashboard["pipeline"]["dbt"]
     assert dbt["tests_passed"] == dbt["tests_total"] > 0
     assert dbt["models_built"] == 7
+    assert dbt["quakes_compared"] == len(
+        {quake["id"] for quake in OLDER + FEED}
+    )  # the first run compares all

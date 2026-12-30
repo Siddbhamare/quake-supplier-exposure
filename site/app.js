@@ -61,12 +61,31 @@ function showTooltip(tooltip, x, y, title, lines) {
 
 // ---------------------------------------------------------------- the answer
 
-function drawAnswer({ kpis, window_days: days, as_of_utc: asOf }) {
+function drawAnswer({ kpis, sites, window_days: days, as_of_utc: asOf, closest_quake: closest, last_exposure: last, history }) {
   const { suppliers_exposed: suppliers, plants_exposed: plants } = kpis;
-  const who = [suppliers && count(suppliers, "supplier"), plants && count(plants, "plant")].filter(Boolean).join(" and ") || "no supplier or plant";
-  $("answer").textContent = `In the past ${days} days, ${who} ${suppliers + plants > 1 ? "were" : "was"} inside the exposure radius of an M4.5+ earthquake.`;
-  $("spend").textContent = usd(kpis.spend_exposed_usd_synthetic);
-  $("spend-share").textContent = `${((100 * kpis.spend_exposed_usd_synthetic) / kpis.spend_total_usd_synthetic).toFixed(1)}% of ${usd(kpis.spend_total_usd_synthetic)}`;
+  if (suppliers + plants > 0) {
+    const who = [suppliers && count(suppliers, "supplier"), plants && count(plants, "plant")].filter(Boolean).join(" and ");
+    $("answer").textContent = `In the ${days} days to ${day(asOf)}, ${who} ${suppliers + plants > 1 ? "were" : "was"} inside the exposure radius of an M4.5+ earthquake.`;
+    $("hero-label").textContent = "Annual spend exposed (synthetic)";
+    $("hero").textContent = usd(kpis.spend_exposed_usd_synthetic);
+    $("hero-note").textContent = `${((100 * kpis.spend_exposed_usd_synthetic) / kpis.spend_total_usd_synthetic).toFixed(1)}% of ${usd(kpis.spend_total_usd_synthetic)}`;
+  } else {
+    // A large "$0" looks like a broken page, so a quiet week shows how close it came.
+    const siteOf = (quake) => {
+      const site = sites.find((s) => s.site_id === quake.site_id);
+      return `the ${site.site_type} in ${site.city}, ${site.country}`;
+    };
+    $("answer").textContent = `A quiet week to ${day(asOf)}: no supplier or plant was inside the radius of an M4.5+ earthquake.`;
+    $("hero-label").textContent = "Closest quake to a site";
+    $("hero").textContent = `${closest.distance_km} km`;
+    const size = `M${closest.magnitude.toFixed(1)}`;
+    $("hero-note").replaceChildren(`From an ${size}, `, eventLink(closest), `, to ${siteOf(closest)}. An ${size} counts up to ${closest.radius_km} km.`);
+    const context = [];
+    if (last) context.push(`The last exposure was on ${day(last.time_utc)}, when ${siteOf(last)}, was ${last.distance_km} km from an M${last.magnitude.toFixed(1)}.`);
+    if (history.weeks >= 52) context.push(`With today's sites, ${whole(history.quiet_weeks)} of the ${whole(history.weeks)} full weeks since ${history.first_week.slice(0, 4)} were this quiet.`);
+    $("context").textContent = context.join(" ");
+    $("context").hidden = context.length === 0;
+  }
   $("suppliers").textContent = whole(suppliers);
   $("suppliers-total").textContent = `of ${kpis.suppliers_total}`;
   $("plants").textContent = whole(plants);
@@ -352,7 +371,7 @@ function drawRun({ pipeline: run, as_of_utc: asOf }) {
   const steps = [
     ["Fetch", [`USGS feed saved as received: ${Math.round(run.raw_bytes_latest / 1024)} KB at ${moment(asOf)}. ${count(run.raw_files, "raw file")} kept.`]],
     ["Silver", [`${whole(run.silver_rows)} events in an Apache Iceberg table, one row per event, latest revision wins.`]],
-    ["Gold", [`${run.dbt.models_built} dbt models on DuckDB. ${run.dbt.tests_passed} of ${run.dbt.tests_total} tests passed. ${run.dbt.elapsed_s} s.`]],
+    ["Gold", [`${run.dbt.models_built} dbt models on DuckDB. Only new and revised quakes are compared with the sites: ${whole(run.dbt.quakes_compared)} in this run. ${run.dbt.tests_passed} of ${run.dbt.tests_total} tests passed. ${run.dbt.elapsed_s} s.`]],
     ["Check", ["The run stops if the table is empty or its data is older than 26 hours."]],
     ["Publish", ["Built from ", commit, ` at ${moment(run.built_at_utc)}. Run ${run.run_id}.`]],
   ];
