@@ -47,8 +47,8 @@ silver: ## make the Iceberg table equal to a replay of every raw file
 dbt-local: ## dbt build on DuckDB
 	SILVER_METADATA=$$(uv run python -m silver.catalog) uv run dbt build $(DBT)
 
-data-checks: ## fail on 0 rows or data older than 26 hours
-	uv run python -m checks.data_checks
+data-checks: ## fail on 0 rows or data older than 26 hours (dbt source freshness)
+	SILVER_METADATA=$$(uv run python -m silver.catalog) uv run dbt source freshness $(DBT)
 
 export: ## gold tables to site/data/dashboard.json
 	uv run python -m publish.export
