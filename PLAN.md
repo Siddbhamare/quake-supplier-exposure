@@ -10,14 +10,19 @@
 | M5 AWS | written and tested offline, **not deployed** | `tests/test_aws.py`, `tests/test_athena_sql.py`, the `terraform` job in CI |
 | M6 Hardening | done | "How it fails" in the README |
 | Public demo (added to the plan) | done | the `refresh` workflow, every day |
+| M7 Every quake since 2006, one incremental model, dbt source freshness | done | `make history`, `tests/test_incremental.py`, `tests/test_freshness.py` |
+| M8 A headline for quiet weeks | done | `tests/test_end_to_end.py`, the live page |
+| M9 Docker | done | `docker compose up`, the `docker` job in CI |
 
 ## Changes from the original plan
 - **Airflow runs from its own virtualenv, not from the Astro CLI.** That needs no Docker. The DAG calls the same `make` targets a person would run.
 - **dbt-duckdb 1.12 instead of 1.11,** because it was the current release.
 - **Two extra gold models:** `dim_earthquakes`, to count quakes that hit nothing, and `mart_last_7_days_exposure`, because a mart by calendar week cannot answer a question about the past 7 days.
+- **`dbt source freshness` instead of a Python check.** Both had the same limit of 26 hours, and one is enough.
+- **Only one incremental model.** The others are rebuilt in a fraction of a second, and a table that is rebuilt cannot drift.
 - **A dashboard and a daily job,** so that anyone can see the result without installing anything.
 
 ## Next
-1. Deploy to AWS. Each command needs an explicit yes, and the budgets in `infra/README.md` come first.
+1. Deploy to AWS. Each command needs an explicit yes. Then write down what it really cost.
 2. Replace the radius rule with USGS ShakeMap intensities at each site.
-3. Replay only new raw files once a full replay takes longer than a minute.
+3. Replay only new raw files once a full replay takes longer than a minute. With the history it takes 5 seconds.
