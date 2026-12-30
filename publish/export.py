@@ -43,24 +43,23 @@ SITES = """
     order by exposed desc, spend_usd_synthetic desc nulls last, sites.site_id
 """
 
-NEAREST = """
+DISTANCES = """
     select
         q.event_id, q.event_time_utc as time_utc, q.magnitude, coalesce(q.place, 'Unnamed location') as place,
-        q.event_url as url, q.exposure_radius_km as radius_km, n.nearest_site_id as site_id,
-        n.nearest_site_km as distance_km
-    from gold.fct_quake_nearest_site as n
-    inner join gold.dim_earthquakes as q on q.event_id = n.event_id
+        q.event_url as url, q.exposure_radius_km as radius_km, d.site_id, d.distance_km
+    from gold.fct_quake_site_distance as d
+    inner join gold.dim_earthquakes as q on q.event_id = d.event_id
 """
 
 # In a quiet week these two are the news: how close it came, and when it last happened.
 CLOSEST_QUAKE = f"""
-    {NEAREST}
+    {DISTANCES}
     where q.event_time_utc > ({AS_OF}) - interval 7 day
-    order by distance_km, time_utc
+    order by d.distance_km, d.site_id
     limit 1
 """
 
-LAST_EXPOSURE = f"{NEAREST} where n.sites_exposed > 0 order by time_utc desc limit 1"
+LAST_EXPOSURE = f"{DISTANCES} where d.inside_radius order by time_utc desc, d.distance_km, d.site_id limit 1"
 
 WEEKLY = f"""
     with quakes as (
@@ -84,13 +83,13 @@ WEEKLY = f"""
 # Whole weeks only: the first one may have begun before the data does, and the last one is not over.
 HISTORY = f"""
     with weeks as (
-        select q.week_start, sum(n.sites_exposed) as sites_exposed
+        select q.week_start, count_if(d.inside_radius) as exposures
         from gold.dim_earthquakes as q
-        inner join gold.fct_quake_nearest_site as n on n.event_id = q.event_id
+        inner join gold.fct_quake_site_distance as d on d.event_id = q.event_id
         group by q.week_start
     )
     select
-        min(week_start) as first_week, count(*) as weeks, count_if(sites_exposed = 0) as quiet_weeks
+        min(week_start) as first_week, count(*) as weeks, count_if(exposures = 0) as quiet_weeks
     from weeks
     where week_start > (select min(week_start) from weeks)
         and week_start < date_trunc('week', ({AS_OF}))
@@ -123,12 +122,12 @@ def dbt_summary(target: Path) -> dict:
     report = json.loads((target / "run_results.json").read_text())
     kinds = [(r["unique_id"].split(".")[0], r["status"]) for r in report["results"]]
     tests = [status for kind, status in kinds if kind in ("test", "unit_test")]
-    compared = next(r for r in report["results"] if r["unique_id"].endswith(".fct_quake_nearest_site"))
+    distances = next(r for r in report["results"] if r["unique_id"].endswith(".fct_quake_site_distance"))
     return {
         "tests_passed": tests.count("pass"),
         "tests_total": len(tests),
         "models_built": kinds.count(("model", "success")),
-        "quakes_compared": compared["adapter_response"]["rows_affected"],
+        "distances_calculated": distances["adapter_response"]["rows_affected"],
         "elapsed_s": round(report["elapsed_time"], 1),
     }
 
@@ -157,6 +156,7 @@ def dashboard(con: duckdb.DuckDBPyConnection, target: Path, raw: str) -> dict:
             "run_id": RUN_ID,
             "git_sha": os.environ.get("GITHUB_SHA", "local")[:7],
             "silver_rows": con.execute("select count(*) from gold.dim_earthquakes").fetchone()[0],
+            "distances": con.execute("select count(*) from gold.fct_quake_site_distance").fetchone()[0],
             "raw_files": len(files),
             "raw_bytes_latest": newest[0].size(newest[1]),
             "dbt": dbt_summary(target),

@@ -172,6 +172,8 @@ def test_every_site_on_the_page_matches_the_csv_files(dashboard):
         assert (site["name"], site["city"], site["country"]) == (row["name"], row["city"], row["country"])
         assert (site["latitude"], site["longitude"]) == (float(row["latitude"]), float(row["longitude"]))
         assert site["spend_usd_synthetic"] == SPEND.get(site["site_id"])
+        if not site["exposed"]:
+            assert (site["quake_count"], site["max_magnitude"], site["min_distance_km"]) == (0, None, None)
 
 
 def test_weekly_history_matches_the_independent_calculation(dashboard):
@@ -208,6 +210,6 @@ def test_every_dbt_test_passed(dashboard):
     dbt = dashboard["pipeline"]["dbt"]
     assert dbt["tests_passed"] == dbt["tests_total"] > 0
     assert dbt["models_built"] == 7
-    assert dbt["quakes_compared"] == len(
-        {quake["id"] for quake in OLDER + FEED}
-    )  # the first run compares all
+    # To every site in range, or else to the nearest one. The first run calculates them all.
+    distances = sum(len(exposure([quake])) or 1 for quake in OLDER + FEED)
+    assert dbt["distances_calculated"] == dashboard["pipeline"]["distances"] == distances
