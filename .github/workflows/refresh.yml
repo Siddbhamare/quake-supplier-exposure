@@ -6,6 +6,10 @@ on:
   schedule:
     - cron: "23 6 * * *" # 06:23 UTC. GitHub delays or drops jobs that start on the hour.
   workflow_dispatch:
+    inputs:
+      history:
+        description: Load every quake since 2006 first. Needed once.
+        type: boolean
 
 permissions:
   contents: read
@@ -30,6 +34,14 @@ jobs:
           version: "0.13.7"
       - run: uv sync --locked
 
+      # The gold tables of the last run, so that dbt only compares new and revised quakes. If they are gone, or
+      # a model has changed, dbt compares every quake again and ends with the same tables.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: data/quake.duckdb
+          key: gold-${{ hashFiles('dbt/**', 'uv.lock') }}-${{ github.run_id }}
+          restore-keys: gold-${{ hashFiles('dbt/**', 'uv.lock') }}-
+
       # The raw files have a branch of their own, so the history of main stays readable.
       - name: Open the data branch
         run: |
@@ -41,10 +53,14 @@ jobs:
 
       # The feed only goes back 7 days, so the first run, or one after a long break, needs more.
       # So does every Monday, because USGS adds some quakes weeks after they happened.
-      - name: Fetch 7 days, or 10 weeks
+      - name: Fetch 7 days, 10 weeks, or 20 years
+        env:
+          HISTORY: ${{ inputs.history }}
         run: |
           newest=$(ls "$RAW_ROOT/usgs" 2>/dev/null | tail -1)
-          if [[ "$newest" > "dt=$(date -u -d '7 days ago' +%F)" && $(date -u +%u) != 1 ]]; then
+          if [ "$HISTORY" = true ]; then
+            make history
+          elif [[ "$newest" > "dt=$(date -u -d '7 days ago' +%F)" && $(date -u +%u) != 1 ]]; then
             make fetch
           elif ! make backfill; then
             # The 7 days come from another USGS service, and are enough for a day. The first run needs all of it.
