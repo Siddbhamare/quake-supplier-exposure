@@ -1,0 +1,11 @@
+# `docker compose up` runs the pipeline on live USGS data, then serves the page on http://localhost:8000
+services:
+  pipeline:
+    build: .
+    command: sh -c "make run-local && uv run python -m http.server 8000 --directory site"
+    ports: ["127.0.0.1:8000:8000"]
+    volumes:
+      - data:/app/data # raw files and tables, so that the next run only adds what is new
+
+volumes:
+  data:

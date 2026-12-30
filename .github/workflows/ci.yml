@@ -37,6 +37,19 @@ jobs:
       - run: make test-dag
       - run: make dag # one real run on the live USGS feed
 
+  docker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: docker compose up --detach
+      # The page only answers after a complete run on the live USGS feed.
+      - run: curl -fsS --retry 60 --retry-delay 2 --retry-all-errors -o /dev/null http://127.0.0.1:8000/data/dashboard.json
+      - if: failure()
+        run: docker compose logs
+
   terraform:
     runs-on: ubuntu-latest
     timeout-minutes: 10
