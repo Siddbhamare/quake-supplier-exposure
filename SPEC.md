@@ -58,7 +58,7 @@ A supplier counts as exposed when its own site is inside a radius. Its full annu
 
 `mart_last_7_days_exposure` answers the business question. "Past 7 days" ends at the newest `ingested_at_utc` in silver, not at the clock time of the query, so the same data always gives the same answer.
 
-`fct_quake_site_distance` is the only incremental model, because comparing every quake with every site is the only step that grows with both. `comparison_key` holds everything a quake's distances depend on: its place, its radius, and a fingerprint of the two site lists and the distance formula. A run compares the quakes whose key is new, and deletes the rows whose key no quake has any more.
+`fct_quake_site_distance` is the only incremental model, because comparing every quake with every site is the only step that grows with both. `comparison_key` holds everything a quake's distances depend on: its place, its radius, and a fingerprint of the distance formula, the site lists, and the SQL that reads and compares them. A run compares the quakes whose key is new, and deletes the rows whose key no quake has any more.
 
 Three additions to the original plan: `fct_quake_site_distance`, `dim_earthquakes` (without it nobody can count quakes that hit nothing) and `mart_last_7_days_exposure` (a Monday-based weekly mart cannot answer a rolling 7-day question).
 

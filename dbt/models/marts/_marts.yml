@@ -201,9 +201,10 @@ unit_tests:
           - {event_id: in_a, site_id: S1, site_type: supplier, distance_km: 70, magnitude: 4.8, event_time_utc: "2026-12-18 06:00:01"}
           - {event_id: in_b, site_id: S1, site_type: supplier, distance_km: 60, magnitude: 4.5, event_time_utc: "2026-12-24 12:00:00"}
           - {event_id: in_b, site_id: P1, site_type: plant, distance_km: 30, magnitude: 4.5, event_time_utc: "2026-12-24 12:00:00"}
+          - {event_id: as_near, site_id: P1, site_type: plant, distance_km: 30, magnitude: 4.5, event_time_utc: "2026-12-24 13:00:00"}
       - input: ref('suppliers')
         rows: [{supplier_id: S1, annual_spend_usd_synthetic: 1000000}]
     expect:
       rows:
         - {site_id: S1, site_type: supplier, quake_count: 2, max_magnitude: 4.8, min_distance_km: 60, nearest_event_id: in_b, spend_exposed_usd_synthetic: 1000000}
-        - {site_id: P1, site_type: plant, quake_count: 1, max_magnitude: 4.5, min_distance_km: 30, nearest_event_id: in_b, spend_exposed_usd_synthetic: null}
+        - {site_id: P1, site_type: plant, quake_count: 2, max_magnitude: 4.5, min_distance_km: 30, nearest_event_id: as_near, spend_exposed_usd_synthetic: null}

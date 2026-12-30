@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
     inputs:
       history:
-        description: Load every quake since 2006 first. Needed once.
+        description: Load every quake since 2006 first. Needed once, and after a break of more than 10 weeks.
         type: boolean
 
 permissions:

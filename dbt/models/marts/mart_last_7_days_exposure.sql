@@ -11,7 +11,7 @@ select
     count(*) as quake_count,
     max(exposure.magnitude) as max_magnitude,
     min(exposure.distance_km) as min_distance_km,
-    min_by(exposure.event_id, exposure.distance_km) as nearest_event_id,
+    min_by(exposure.event_id, row(exposure.distance_km, exposure.event_id)) as nearest_event_id, -- same quake every time
     max(suppliers.annual_spend_usd_synthetic) as spend_exposed_usd_synthetic
 from {{ ref('fct_site_quake_exposure') }} as exposure
 cross join newest_load

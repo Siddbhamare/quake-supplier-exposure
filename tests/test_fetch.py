@@ -107,10 +107,12 @@ def test_backfill_starts_on_a_monday():
 
 def test_history_asks_for_one_year_at_a_time():
     # USGS refuses a request for more than 20,000 events. The busiest year since 2006 is 2011, with 9,586.
+    # Each file starts a day early. One that begins at New Year is empty until the year's first quake, and
+    # a withdrawn quake would stay if it lay between the last of one file and the first of the next.
     assert year_params(2011) == {
         "format": "geojson",
         "minmagnitude": 4.45,
-        "starttime": "2011-01-01",
+        "starttime": "2010-12-31",
         "endtime": "2012-01-01",
     }
 
@@ -119,7 +121,7 @@ def test_the_history_command_saves_a_file_for_every_year(tmp_path, monkeypatch):
     asked = []
 
     def answer(url, params):
-        asked.append(params["starttime"][:4])
+        asked.append(params["starttime"])
         return feed(announced=3, listed=3)
 
     this_year = datetime.now(UTC).year
@@ -127,5 +129,5 @@ def test_the_history_command_saves_a_file_for_every_year(tmp_path, monkeypatch):
     monkeypatch.setattr("sys.argv", ["fetch", "--history-from", str(this_year - 2)])
     monkeypatch.setattr("ingest.fetch.get", answer)
     main()
-    assert asked == [str(this_year - 2), str(this_year - 1), str(this_year)]
+    assert asked == [f"{year - 1}-12-31" for year in (this_year - 2, this_year - 1, this_year)]
     assert len(raw_files(str(tmp_path))) == 3
