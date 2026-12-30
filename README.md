@@ -58,19 +58,19 @@ flowchart LR
 
 ## Calculating only what changed
 
-To find the exposed sites, every quake is compared with every site. That is the one step that grows with both, so [its dbt model](dbt/models/marts/fct_quake_site_distance.sql) is incremental. A run only takes quakes that are new or that USGS has moved, and keeps the distances that matter: to every site inside the radius, and always to the nearest one. The first two ordinary days brought 23 and 17 new or revised quakes. The Monday between them, when the job reads ten weeks again, brought 59.
+To find the exposed sites, every quake is compared with every site. That is the one step that grows with both, so [its dbt model](dbt/models/marts/fct_quake_site_distance.sql) is incremental. A run only takes quakes that are new or that USGS has moved, and keeps the distances that matter: to every site inside the radius, and always to the nearest one. On the first two ordinary days that was 16 and 10 quakes, and 42 on the Monday between them, when the job reads ten weeks again.
 
-| Sites | All quakes since 2006 | 20 quakes |
+| Sites | All quakes since 2006 | A day with 20 new ones |
 |---|---|---|
-| 58, as here | 0.2 s | 0.006 s |
-| 1,000 | 3.4 s | 0.01 s |
-| 10,000 | 73 s | 0.03 s |
+| 58, as here | 0.1 s | 0.01 s |
+| 1,000 | 2 s | 0.02 s |
+| 10,000 | 20 s | 0.03 s |
 
-Measured with [time_distances.py](scripts/time_distances.py) on an Apple M3 Pro laptop, with random places for the extra sites. With 58 sites it saves a fraction of a second. It starts to pay with a thousand.
+Measured with [time_distances.py](scripts/time_distances.py) on an Apple M3 Pro laptop, with random places for the extra sites. With 58 sites it saves a tenth of a second. It starts to pay with a thousand.
 
 The price is a table that can be wrong without any error. The first version only looked for new load times. To test it, a review planted a rounding error in the loading code and then fixed it. The load times stayed the same, so 1,544 of 1,605 distances stayed wrong, with every test green.
 
-Now each quake has a key made of everything its distances depend on: its place, its radius, the site lists and the formula. When the key changes, the quake is compared again. On every run a dbt test also calculates all stored distances once more. And [a pytest](tests/test_incremental.py) runs the pipeline day by day and once from nothing, and compares the tables.
+Now each quake has a key made of everything its distances depend on: its place, its radius, the site lists, the formula and the SQL. When the key changes, the quake is compared again. On every run a dbt test also calculates all stored distances once more. And [a pytest](tests/test_incremental.py) runs the pipeline day by day and once from nothing, and compares the tables.
 
 ## Run it locally
 
@@ -93,9 +93,9 @@ make run-local   # fetch, silver, dbt, checks, export, docs
 make serve       # http://localhost:8000
 ```
 
-`make run-local` only reads the 7-day feed. Run `make backfill` once a week, and after a break of more than 7 days: it reads the past 10 weeks again.
+`make run-local` only reads the 7-day feed. Run `make backfill` once a week, and after a break of more than 7 days: it reads the past 10 weeks again. After more than 10 weeks, run `make history` again.
 
-`make dag` runs the steps from fetch to data checks once through Airflow, and `make export` then updates the page. `make airflow` starts Airflow with its web page. Airflow gets a virtualenv of its own, because Airflow and dbt need different versions of the same packages.
+`make dag` runs the steps from fetch to data checks once through Airflow, and `make export` then updates the page. `make airflow` starts Airflow with its web page. Airflow gets a virtualenv of its own, because the package versions that Airflow is tested with do not fit dbt.
 
 ## Tests
 
@@ -104,7 +104,7 @@ make serve       # http://localhost:8000
 | What | How many | Examples |
 |---|---|---|
 | pytest | 51 | An older revision that arrives late is ignored. HTTP 500 is retried three times. Data from a missed run stops the next steps. |
-| dbt data tests | 49 | Keys are unique, coordinates are in range, a supplier appears once per week |
+| dbt data tests | 53 | Keys are unique, coordinates are in range, a supplier appears once per week |
 | dbt unit tests | 6 | Magnitude 5.4 and 5.5 get different radii |
 
 Four tests carry most of the weight:
@@ -159,9 +159,9 @@ The pipeline logs one JSON object per line, and all steps of a run share one `ru
 - The rule ignores depth, soil and building strength. A deep quake shakes the surface less than a shallow one of the same size, and the rule treats them alike.
 - Distances are to the epicentre, a single point. A large quake breaks along a fault that can be hundreds of kilometres long.
 - Distances assume a round earth, which is off by up to about 0.5%.
-- USGS adds many quakes late. In random samples, about one in four was first published more than 7 days after it happened. The slowest took nine weeks. The 7-day feed never lists those. So the daily job reads the past 10 weeks again every Monday. The newest weeks in the chart still start too low.
+- USGS adds many quakes late. In a random sample of 504 quakes from January to September 2026, 143 were first published more than 7 days after they happened, and one after more than eleven weeks. The 7-day feed never lists those. So the daily job reads the past 10 weeks again every Monday. The newest weeks in the chart still start too low.
 - The history uses today's sites. It shows how often they would have been exposed since 2006, and nothing about a real company.
-- The history is loaded once. Changes that USGS makes to quakes older than ten weeks are not picked up.
+- The history is loaded once. What USGS adds or changes more than nine weeks after a quake can be missed.
 - Every run replays all raw files, about 110 MB with the history. That is simple and always repeatable. It takes 5 seconds on a laptop, and about 1.5 MB is added each week.
 
 ## Data and licences

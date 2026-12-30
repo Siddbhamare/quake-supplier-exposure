@@ -141,3 +141,9 @@ def test_calculating_only_what_changed_gives_the_same_tables_as_a_rebuild(projec
     suppliers.write_text(suppliers.read_text().replace("45.5152,-122.6784", "-60.0,0.0"))
     assert build(project, "daily", "rebuilt_after_move") == [7, 7]
     assert tables(project, "daily") == tables(project, "rebuilt_after_move")
+
+    # A new plant, right where gets_stronger was. It is in none of the two lists, only in the SQL.
+    sites = project / "dbt" / "models" / "staging" / "stg_sites.sql"
+    sites.write_text(sites.read_text() + "union all select 'PLT-99', 'plant', 47.5152, -122.6784\n")
+    assert build(project, "daily", "rebuilt_with_new_plant") == [7, 7]
+    assert tables(project, "daily") == tables(project, "rebuilt_with_new_plant")

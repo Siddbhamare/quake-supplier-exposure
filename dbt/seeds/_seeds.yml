@@ -6,9 +6,11 @@ seeds:
         data_tests: [unique, not_null]
       - name: latitude
         data_tests:
+          - not_null
           - between: {arguments: {min_value: -90, max_value: 90}}
       - name: longitude
         data_tests:
+          - not_null
           - between: {arguments: {min_value: -180, max_value: 180}}
 
   - name: suppliers
@@ -24,9 +26,11 @@ seeds:
           - relationships: {arguments: {to: ref('plants'), field: plant_id}}
       - name: latitude
         data_tests:
+          - not_null
           - between: {arguments: {min_value: -90, max_value: 90}}
       - name: longitude
         data_tests:
+          - not_null
           - between: {arguments: {min_value: -180, max_value: 180}}
       - name: annual_spend_usd_synthetic
         description: SYNTHETIC annual spend in US dollars. Not real data.

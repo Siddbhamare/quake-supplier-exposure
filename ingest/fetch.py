@@ -78,8 +78,11 @@ def backfill_params(weeks: int, today: date) -> dict:
 
 
 def year_params(year: int) -> dict:
-    """USGS refuses more than 20,000 events at once. No year since 2006 has even half of that."""
-    return since(date(year, 1, 1)) | {"endtime": f"{year + 1}-01-01"}
+    """USGS refuses more than 20,000 events at once. No year since 2006 has even half of that.
+
+    A day of the year before is in it too, so that there is no gap between two files.
+    """
+    return since(date(year - 1, 12, 31)) | {"endtime": f"{year + 1}-01-01"}
 
 
 def main() -> None:
