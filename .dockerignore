@@ -13,3 +13,4 @@ dbt/logs
 site/data
 site/dbt
 **/__pycache__
+**/.*

@@ -50,19 +50,19 @@ A supplier counts as exposed when its own site is inside a radius. Its full annu
 
 | Model | Grain | Columns |
 |---|---|---|
-| `dim_earthquakes` | event | event_id, event_time_utc, week_start, magnitude, mag_type, depth_km, latitude, longitude, place, status, event_url, exposure_radius_km, ingested_at_utc |
-| `fct_quake_nearest_site` | event | event_id, nearest_site_id, nearest_site_km, sites_exposed, ingested_at_utc, comparison_version |
+| `dim_earthquakes` | event | event_id, event_time_utc, week_start, magnitude, mag_type, depth_km, latitude, longitude, place, status, event_url, exposure_radius_km, ingested_at_utc, comparison_key |
+| `fct_quake_site_distance` | event x site: every site inside the radius, and always the nearest one | event_id, site_id, distance_km, inside_radius, comparison_key |
 | `fct_site_quake_exposure` | event x site, only pairs inside the radius | event_id, site_id, site_type, distance_km, magnitude, exposure_band, event_time_utc |
 | `mart_weekly_supplier_exposure` | ISO week x supplier, only exposed suppliers | week_start, supplier_id, plant_id, max_magnitude, min_distance_km, spend_exposed_usd_synthetic |
 | `mart_last_7_days_exposure` | site, only exposed sites | site_id, site_type, quake_count, max_magnitude, min_distance_km, nearest_event_id, spend_exposed_usd_synthetic |
 
 `mart_last_7_days_exposure` answers the business question. "Past 7 days" ends at the newest `ingested_at_utc` in silver, not at the clock time of the query, so the same data always gives the same answer.
 
-`fct_quake_nearest_site` is the only incremental model, because comparing every quake with every site is the only step that grows with both. A row is computed again when its `ingested_at_utc` or its `comparison_version` changes. The first moves with every USGS revision. The second is a fingerprint of the two site lists, the distance formula and the radius rule. Rows of withdrawn quakes are deleted in the same run.
+`fct_quake_site_distance` is the only incremental model, because comparing every quake with every site is the only step that grows with both. `comparison_key` holds everything a quake's distances depend on: its place, its radius, and a fingerprint of the two site lists and the distance formula. A run compares the quakes whose key is new, and deletes the rows whose key no quake has any more.
 
-Three additions to the original plan: `fct_quake_nearest_site`, `dim_earthquakes` (without it nobody can count quakes that hit nothing) and `mart_last_7_days_exposure` (a Monday-based weekly mart cannot answer a rolling 7-day question).
+Three additions to the original plan: `fct_quake_site_distance`, `dim_earthquakes` (without it nobody can count quakes that hit nothing) and `mart_last_7_days_exposure` (a Monday-based weekly mart cannot answer a rolling 7-day question).
 
-**Published file** `site/data/dashboard.json`, the only thing the dashboard reads:
+**Published file** `site/data/dashboard.json`, the only data the dashboard reads, besides the land outline in `site/land.txt`:
 
 | Key | Content |
 |---|---|
@@ -74,9 +74,9 @@ Three additions to the original plan: `fct_quake_nearest_site`, `dim_earthquakes
 | `quakes[]` | event_id, time_utc, magnitude, depth_km, latitude, longitude, place, url, radius_km, sites_exposed |
 | `sites[]` | site_id, site_type, name, city, country, latitude, longitude, plant_id, spend_usd_synthetic, exposed, quake_count, max_magnitude, min_distance_km, nearest_event_id |
 | `weekly[]` | the past 52 weeks: week_start, quakes, suppliers_exposed, spend_exposed_usd_synthetic, in_progress |
-| `pipeline` | built_at_utc, run_id, git_sha, silver_rows, raw_files, raw_bytes_latest, dbt {tests_passed, tests_total, models_built, quakes_compared, elapsed_s} |
+| `pipeline` | built_at_utc, run_id, git_sha, silver_rows, distances, raw_files, raw_bytes_latest, dbt {tests_passed, tests_total, models_built, distances_calculated, elapsed_s} |
 
-When no site is exposed, the page leads with `closest_quake`, `last_exposure` and `history` instead of a spend of $0.
+The page never leads with a spend of $0. When only plants are exposed, it shows the distance to the nearest of their quakes. When nothing is, it shows `closest_quake`, `last_exposure` and `history`.
 
 ## Behaviour that tests must prove
 1. Epoch milliseconds become UTC datetimes; coordinates are read as lon, lat, depth.
@@ -88,7 +88,7 @@ When no site is exposed, the page leads with `closest_quake`, `last_exposure` an
 7. Magnitude band edges: 5.4 vs 5.5 and 6.4 vs 6.5 get different radii.
 8. A supplier hit by several quakes in one week is counted once.
 9. Data older than 26 hours, or an empty silver table, fails the run (`dbt source freshness`).
-10. Runs that only compare new and revised quakes end with the same gold tables as a rebuild from nothing. That holds when USGS revises, withdraws or adds a quake late, and when a site moves.
+10. Runs that only calculate what changed end with the same gold tables as a rebuild from nothing. That holds when USGS revises, withdraws or adds a quake late, when a site moves, and after a fix in the loading code.
 
 Pass threshold: every test green in CI.
 

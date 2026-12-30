@@ -23,5 +23,5 @@ For the top of the README and for LinkedIn. Record the live page at 1280 x 800 w
 | Second | On screen |
 |---|---|
 | 0 to 2 | The headline and the large number, not moving |
-| 2 to 7 | Scroll to the map, then click an exposed site: the map flies to it and its quake. In a quiet week, zoom in with the + button instead |
+| 2 to 7 | Scroll to the table "Exposed sites" and click a name: the map flies to the site and its quake. In a quiet week, zoom into the map with the + button instead |
 | 7 to 10 | Scroll to "The run behind this page" and stop |

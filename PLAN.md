@@ -17,12 +17,13 @@
 ## Changes from the original plan
 - **Airflow runs from its own virtualenv, not from the Astro CLI.** That needs no Docker. The DAG calls the same `make` targets a person would run.
 - **dbt-duckdb 1.12 instead of 1.11,** because it was the current release.
-- **Two extra gold models:** `dim_earthquakes`, to count quakes that hit nothing, and `mart_last_7_days_exposure`, because a mart by calendar week cannot answer a question about the past 7 days.
+- **Three extra gold models:** `fct_quake_site_distance`, so that a run only calculates what changed, `dim_earthquakes`, to count quakes that hit nothing, and `mart_last_7_days_exposure`, because a mart by calendar week cannot answer a question about the past 7 days.
 - **`dbt source freshness` instead of a Python check.** Both had the same limit of 26 hours, and one is enough.
-- **Only one incremental model.** The others are rebuilt in a fraction of a second, and a table that is rebuilt cannot drift.
+- **Only one incremental model.** Each one needs a guard of its own, and the others are small enough to rebuild on every run.
 - **A dashboard and a daily job,** so that anyone can see the result without installing anything.
 
 ## Next
-1. Deploy to AWS. Each command needs an explicit yes. Then write down what it really cost.
-2. Replace the radius rule with USGS ShakeMap intensities at each site.
-3. Replay only new raw files once a full replay takes longer than a minute. With the history it takes 5 seconds.
+1. After the merge, load the history once: Actions > refresh > Run workflow, with the box ticked. Then delete this line.
+2. Deploy to AWS. Each command needs an explicit yes. Then write down what it really cost.
+3. Replace the radius rule with USGS ShakeMap intensities at each site.
+4. Replay only new raw files once a full replay takes longer than a minute. With the history it takes 5 seconds.
