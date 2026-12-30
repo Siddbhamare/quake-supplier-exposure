@@ -170,4 +170,4 @@ def test_the_page_says_how_much_data_it_was_made_from(dashboard):
 def test_every_dbt_test_passed(dashboard):
     dbt = dashboard["pipeline"]["dbt"]
     assert dbt["tests_passed"] == dbt["tests_total"] > 0
-    assert dbt["models_built"] == 5
+    assert dbt["models_built"] == 7

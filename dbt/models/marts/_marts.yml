@@ -24,6 +24,24 @@ models:
         data_tests:
           - accepted_values: {arguments: {values: [100, 300, 600], quote: false}}
 
+  - name: fct_quake_nearest_site
+    description: >
+      One row per earthquake: the nearest site, and how many sites are inside its radius. Incremental: a run
+      only compares quakes that are new or revised, or all of them after a site or a rule has changed.
+    columns:
+      - name: event_id
+        data_tests: [unique, not_null]
+      - name: nearest_site_id
+        data_tests:
+          - not_null
+          - relationships: {arguments: {to: ref('stg_sites'), field: site_id}}
+      - name: nearest_site_km
+        description: Great-circle distance. No two points on earth are more than 20,016 km apart.
+        data_tests:
+          - between: {arguments: {min_value: 0, max_value: 20016}}
+      - name: comparison_version
+        description: Fingerprint of the site lists, the distance formula and the radius rule behind this row.
+
   - name: fct_site_quake_exposure
     description: One row per earthquake and site, only where the site is inside the radius.
     data_tests:
@@ -96,13 +114,59 @@ unit_tests:
         rows:
           - {event_id: near, latitude: 0, longitude: 0.89, magnitude: 5.0, exposure_radius_km: 100}
           - {event_id: far, latitude: 0, longitude: 0.91, magnitude: 5.0, exposure_radius_km: 100}
-      - input: ref('plants')
-        rows: [{plant_id: P1, latitude: 0, longitude: 0}]
-      - input: ref('suppliers')
-        rows: []
+      - input: ref('fct_quake_nearest_site')
+        rows:
+          - {event_id: near, sites_exposed: 1}
+          - {event_id: far, sites_exposed: 1}
+      - input: ref('stg_sites')
+        rows: [{site_id: P1, site_type: plant, latitude: 0, longitude: 0}]
     expect:
       rows:
         - {event_id: near, site_id: P1, site_type: plant, distance_km: 99.0, exposure_band: within_100km}
+
+  - name: nearest_site_is_kept_even_when_nothing_is_exposed
+    description: The same two distances, 99.0 and 101.2 km, now from one quake to two sites.
+    model: fct_quake_nearest_site
+    overrides:
+      macros: {is_incremental: false, comparison_version: v1}
+    given:
+      - input: ref('dim_earthquakes')
+        rows:
+          - {event_id: reaches_one, latitude: 0, longitude: 0, exposure_radius_km: 100}
+          - {event_id: reaches_none, latitude: 0, longitude: 10, exposure_radius_km: 100}
+      - input: ref('stg_sites')
+        rows:
+          - {site_id: P1, latitude: 0, longitude: -0.91}
+          - {site_id: S1, latitude: 0, longitude: 0.89}
+    expect:
+      rows:
+        - {event_id: reaches_one, nearest_site_id: S1, nearest_site_km: 99.0, sites_exposed: 1}
+        - {event_id: reaches_none, nearest_site_id: S1, nearest_site_km: 1013.0, sites_exposed: 0}
+
+  - name: only_new_and_revised_quakes_are_compared
+    model: fct_quake_nearest_site
+    overrides:
+      macros: {is_incremental: true, comparison_version: v2}
+    given:
+      - input: ref('dim_earthquakes')
+        rows:
+          - {event_id: unchanged, latitude: 0, longitude: 0, exposure_radius_km: 100, ingested_at_utc: "2026-12-20 06:00:00"}
+          - {event_id: revised, latitude: 0, longitude: 0, exposure_radius_km: 100, ingested_at_utc: "2026-12-21 06:00:00"}
+          - {event_id: other_sites, latitude: 0, longitude: 0, exposure_radius_km: 100, ingested_at_utc: "2026-12-20 06:00:00"}
+          - {event_id: new, latitude: 0, longitude: 0, exposure_radius_km: 100, ingested_at_utc: "2026-12-21 06:00:00"}
+      - input: this
+        format: sql # with rows, dbt looks up the columns of the real table, which a first run does not have
+        rows: |
+          select 'unchanged' as event_id, timestamp '2026-12-20 06:00:00' as ingested_at_utc, 'v2' as comparison_version
+          union all select 'revised', timestamp '2026-12-20 06:00:00', 'v2'
+          union all select 'other_sites', timestamp '2026-12-20 06:00:00', 'v1'
+      - input: ref('stg_sites')
+        rows: [{site_id: P1, latitude: 0, longitude: 0}]
+    expect:
+      rows:
+        - {event_id: revised}
+        - {event_id: other_sites}
+        - {event_id: new}
 
   - name: supplier_hit_twice_in_a_week_is_counted_once
     model: mart_weekly_supplier_exposure

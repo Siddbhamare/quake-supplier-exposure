@@ -14,3 +14,9 @@ models:
     columns:
       - name: event_id
         data_tests: [unique, not_null]
+
+  - name: stg_sites
+    description: Plants and suppliers in one list, for everything that needs a distance.
+    columns:
+      - name: site_id
+        data_tests: [unique, not_null]
