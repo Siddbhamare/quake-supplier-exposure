@@ -109,7 +109,7 @@ button.text { height: auto; padding: 0; background: none; border: 0; text-align:
 .gridline { stroke: var(--grid); }
 .baseline { stroke: var(--axis); }
 #weekly text { fill: var(--ink-2); font-size: 12px; font-variant-numeric: tabular-nums; }
-#weekly .value { fill: var(--ink); font-weight: 600; }
+#weekly .value { fill: var(--ink); font-weight: 600; paint-order: stroke; stroke: var(--surface); stroke-width: 4px; stroke-linejoin: round; }
 
 .scroll { max-height: 420px; overflow: auto; }
 #exposed-table { max-height: none; margin-top: 12px; }
