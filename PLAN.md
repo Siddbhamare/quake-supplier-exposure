@@ -23,7 +23,6 @@
 - **A dashboard and a daily job,** so that anyone can see the result without installing anything.
 
 ## Next
-1. After the merge, load the history once: Actions > refresh > Run workflow, with the box ticked. Then delete this line.
-2. Deploy to AWS. Each command needs an explicit yes. Then write down what it really cost.
-3. Replace the radius rule with USGS ShakeMap intensities at each site.
-4. Replay only new raw files once a full replay takes longer than a minute. With the history it takes 5 seconds.
+1. Deploy to AWS. Each command needs an explicit yes. Then write down what it really cost.
+2. Replace the radius rule with USGS ShakeMap intensities at each site.
+3. Replay only new raw files once a full replay takes longer than a minute. With the history it takes 5 seconds.
